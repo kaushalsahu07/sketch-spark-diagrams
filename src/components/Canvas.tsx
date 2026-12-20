@@ -7,7 +7,7 @@ import { boardSession, type Board, type Library } from "@/lib/library";
 import { readProject } from "@/lib/project";
 import { toast } from "sonner";
 import { GRID } from "@/lib/viewport";
-import { identify, ports, routePath } from "@/lib/geometry";
+import { identify, MAX_BENDS, obstacles, ports, routePath } from "@/lib/geometry";
 import { Toolbar, Action, Navigation } from "./Toolbar";
 import { Properties } from "./Properties";
 import { AIAssistant } from "./AIAssistant";
@@ -62,11 +62,30 @@ function Welcome({ed, ai}: {ed: Editor; ai: () => void}) {
 function Overlay({ed}: {ed:Editor}) {
   const v = ed.view, [z,,, ,x,y] = v.transform;
   const connector = ed.single?.connection;
-  const ends = connector && !ed.single.locked && routePath(connector,new Map(ed.items.filter(o=>o.nodeId).map(o=>[o.nodeId,o])),ed.single.strokeWidth);
+  const ends = connector && !ed.single.locked && routePath(connector,new Map(ed.items.filter(o=>o.nodeId).map(o=>[o.nodeId,o])),ed.single.strokeWidth,obstacles(ed.items));
   const spacing = GRID * z * (z < .12 ? 16 : z < .5 ? 4 : 1);
   return <>
     {v.grid && <div className="ed-grid" style={{backgroundSize:spacing+"px "+spacing+"px",backgroundPosition:(x-spacing/2)+"px "+(y-spacing/2)+"px"}}/>}
     <div className="ed-overlay">
+    {ends && ends.handles.map((p,i)=><button key={"add-"+i} className="ed-endpoint ed-add-bend"
+      style={{left:x+p.x*z,top:y+p.y*z}} aria-label={"Add bend on segment "+(i+1)}
+      aria-disabled={ends.bends.length>=MAX_BENDS} title="Click or drag to add a bend"
+      onPointerDown={e=>{
+        if(e.button!==0 || !ed.addBend(i,p)) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      }}
+      onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)) ed.bend(i,e.nativeEvent);}}
+      onLostPointerCapture={()=>ed.finish()}
+      onClick={e=>{if(e.detail===0 && ed.addBend(i,p)) ed.finish();}}/>)}
+    {ends && ends.bends.map((p,i)=><button key={"bend-"+i} className="ed-endpoint ed-bend"
+      style={{left:x+p.x*z,top:y+p.y*z}} title="Drag to move · Double-click to remove"
+      aria-label={"Move bend "+(i+1)}
+      onPointerDown={e=>{if(e.button===0){e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault();}}}
+      onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)) ed.bend(i,e.nativeEvent);}}
+      onLostPointerCapture={()=>ed.finish()}
+      onKeyDown={e=>{if(e.key==="Delete" || e.key==="Backspace"){e.preventDefault(); ed.resetBend(i);}}}
+      onDoubleClick={()=>ed.resetBend(i)}/>)}
     {ends && (["start","end"] as const).map(side => {
       const p = side === "start" ? ends.p : ends.q;
       return <button key={side} style={{ left:x+p.x*z,top:y+p.y*z }} className="ed-endpoint" title={"Drag "+side+" to reconnect"}

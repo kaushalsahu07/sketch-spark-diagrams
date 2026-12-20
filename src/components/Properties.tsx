@@ -85,6 +85,11 @@ export function Properties({ed}: {ed:Editor}) {
             ed.finish();
           }}>{r}</Action>)}</div>
         {link && <>
+          <div>Drag + to add a bend. Double-click a diamond to remove it.</div>
+          {!!link.bends?.length && <div className="ed-row">
+            <span>{link.bends.length} {link.bends.length===1?"bend":"bends"}</span>
+            <Action label="Reset path" onClick={()=>ed.resetBend()}>Reset path</Action>
+          </div>}
           <label className="ed-row">Arrowhead<input type="checkbox" checked={link.arrow} onChange={() => {link.arrow=!link.arrow; ed.finish();}}/></label>
 
         </>}

@@ -24,6 +24,12 @@
 .ed-endpoint { position:absolute; width:26px; height:26px; display:grid; place-items:center; pointer-events:auto; transform:translate(-50%,-50%); cursor:crosshair; touch-action:none }
 .ed-endpoint:before { content:""; width:11px; height:11px; border-radius:50%; background:var(--paper); border:2px solid var(--accent) }
 .ed-endpoint:hover:before { background:var(--accent) }
+.ed-bend { cursor:grab }
+.ed-bend:active { cursor:grabbing }
+.ed-add-bend:before { content:"+"; display:grid; place-items:center; width:16px; height:16px; border-width:1px; color:var(--accent); font:600 14px/1 Arial }
+.ed-add-bend:hover:before { color:var(--paper) }
+.ed-add-bend[aria-disabled=true] { opacity:0; pointer-events:none }
+.ed-bend:before { transform:rotate(45deg); border-radius:2px; background:var(--accent); border-color:var(--paper); box-shadow:0 0 0 1px var(--accent) }
 .ed-header,.ed-brand,.ed-float,.ed-action,.ed-save,.ed-actions,.ed-segments,.ed-row,.ed-swatches,.ed-welcome>div {
   display:flex; align-items:center;
 }

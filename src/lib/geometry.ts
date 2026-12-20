@@ -1,8 +1,11 @@
 import { Circle, Color, FabricObject, Path, Point, Polygon, Rect, Triangle, type XY } from "fabric";
 
+import { clear, compact, detour, halfway, inside, safeBend, type Box } from "./routing.ts";
+
 export type Route = "straight" | "elbow" | "curve";
 export type Endpoint = XY & { id?: string; anchor?: XY };
-export type Link = { start: Endpoint; end: Endpoint; route: Route; arrow: boolean };
+export const MAX_BENDS = 64;
+export type Link = { start: Endpoint; end: Endpoint; route: Route; arrow: boolean; bends?: XY[] };
 export type Bounds = { left: number; top: number; width: number; height: number };
 
 declare module "fabric" {
@@ -118,30 +121,101 @@ function port(node: FabricObject | undefined, from: XY, toward: XY, anchor?: XY)
   return choices.reduce((a, b) => score(a) > score(b) ? a : b);
 }
 
-export function routePath(link: Link, nodes: Map<string, FabricObject>, weight: number) {
+export function obstacles(items: FabricObject[]) {
+  return items.filter(o=>o.visible && !o.labelFor && !o.connection && !o.excludeFromExport &&
+    !(o instanceof Path) && o.type!=="line").map(node=>({node,box:node.getBoundingRect()}));
+}
+
+function lead(p:Point,node:FabricObject | undefined,boxes:Box[]) {
+  if (!node) return p;
+  const {left,top,width,height}=node.getBoundingRect();
+  const directions=[
+    {distance:Math.abs(p.x-left),dx:-1,dy:0}, {distance:Math.abs(p.x-left-width),dx:1,dy:0},
+    {distance:Math.abs(p.y-top),dx:0,dy:-1}, {distance:Math.abs(p.y-top-height),dx:0,dy:1},
+  ];
+  const {dx,dy}=directions.reduce((a,b)=>a.distance<b.distance?a:b);
+  for (const gap of [22,12,6]) {
+    const tip=new Point(p.x+dx*gap,p.y+dy*gap);
+    if (clear([p,tip],boxes)) return tip;
+  }
+  return p;
+}
+
+function leg(a:Point,b:Point,route:Route,horizontal:boolean,boxes:Box[],source?:FabricObject,target?:FabricObject) {
+  const mid=a.midPointFrom(b);
+  const c=horizontal ? new Point(mid.x,a.y) : new Point(a.x,mid.y);
+  const d=horizontal ? new Point(mid.x,b.y) : new Point(b.x,mid.y);
+  const preferred=route==="straight"?[a,b]:[a,c,d,b];
+  if (route==="curve") {
+    const samples=Array.from({length:17},(_,i)=>{
+      const t=i/16, u=1-t;
+      return a.scalarMultiply(u**3).add(c.scalarMultiply(3*u*u*t))
+        .add(d.scalarMultiply(3*u*t*t)).add(b.scalarMultiply(t**3));
+    });
+    if (clear(samples,boxes)) return {commands:'C '+c+' '+d+' '+b,mid,prev:d.eq(b)?a:d};
+  } else if (clear(preferred,boxes)) {
+    return {commands:preferred.slice(1).map(p=>'L '+p).join(' '),mid,
+      prev:route==="straight" || d.eq(b)?a:d};
+  }
+  // Add blockers lazily so distant shapes don't inflate the search grid.
+  const start=lead(a,source,boxes), end=lead(b,target,boxes);
+  const blockers=new Set<Box>();
+  let points=[start,end];
+  for (let i=0;i<5;i++) {
+    const hits=boxes.filter(box=>!blockers.has(box) && !clear(points,[box]));
+    if (!hits.length && i) break;
+    for(const box of i===4 ? boxes : hits) blockers.add(box);
+    points=detour(start,end,[...blockers]);
+  }
+  points=compact([a,...points,b]);
+  let commands="";
+  for(let i=1;i<points.length;i++) {
+    const p=points[i], prev=points[i-1], next=points[i+1];
+    if (route==="curve" && next) {
+      const radius=Math.min(8,p.distanceFrom(prev)/2,p.distanceFrom(next)/2);
+      commands+=" L "+p.lerp(prev,radius/p.distanceFrom(prev))+" Q "+p+" "+p.lerp(next,radius/p.distanceFrom(next));
+    } else commands+=" L "+p;
+  }
+  return {commands,mid:halfway(points),prev:points.at(-2)??a};
+}
+
+export function routePath(link: Link, nodes: Map<string, FabricObject>, weight: number,
+  shapes=obstacles([...nodes.values()])) {
   const source = link.start.id && nodes.get(link.start.id), target = link.end.id && nodes.get(link.end.id);
   const a = source?.getCenterPoint() ?? link.start, b = target?.getCenterPoint() ?? link.end;
   const p = port(source, a, b, link.start.anchor), q = port(target, b, a, link.end.anchor);
   const horizontal = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
-  const mid = p.midPointFrom(q);
-  const c = horizontal ? new Point(mid.x, p.y) : new Point(p.x, mid.y);
-  const d = horizontal ? new Point(mid.x, q.y) : new Point(q.x, mid.y);
-  let path = 'M ' + p + ' ';
-  if (link.route === "curve") path += 'C ' + c + ' ' + d + ' ' + q;
-  else if (link.route === "elbow") path += 'L ' + c + ' L ' + d + ' L ' + q;
-  else path += 'L ' + q;
+  const boxes:Box[]=[];
+  for (const {node,box} of shapes) {
+    const {left,top,width,height}=box;
+    const raw={left,top,right:left+width,bottom:top+height};
+    const owner=node===source || node===target;
+    if (inside(p,raw) || inside(q,raw)) continue;
+    const gap=owner?0:12+weight/2;
+    const padded={left:left-gap,top:top-gap,right:raw.right+gap,bottom:raw.bottom+gap};
+    boxes.push(inside(p,padded)||inside(q,padded)?raw:padded);
+  }
+  const bends=(link.bends??[]).map(point=>safeBend(new Point(point),boxes));
+  const stops=[p,...bends,q];
+  const segments=stops.slice(1).map((end,i)=>leg(stops[i],end,link.route,horizontal,boxes,
+    i===0?source:undefined,i===bends.length?target:undefined));
+  const handles=segments.map(segment=>segment.mid);
+  const center=Math.floor(bends.length/2);
+  const mid=bends.length%2 ? bends[center] : handles[center];
+  let path='M '+p+' '+segments.map(segment=>segment.commands).join(' ');
   if (link.arrow && !p.eq(q)) {
-    const prev = link.route === "straight" || d.eq(q) ? p : d;
+    const prev = segments.reduce((prior,segment)=>segment.prev.eq(q)?prior:segment.prev,p);
     const angle = Math.atan2(q.y - prev.y, q.x - prev.x);
     const length = Math.min(10 + weight * 1.6, p.distanceFrom(q) * .45);
     const tip = (t: number) => new Point(q.x - Math.cos(t) * length, q.y - Math.sin(t) * length);
     path += ' M ' + tip(angle - .48) + ' L ' + q + ' L ' + tip(angle + .48);
   }
-  return { path, mid, p, q };
+  return { path, mid, p, q, bends, handles };
 }
 
 export function refreshConnections(items: FabricObject[]) {
   const nodes = new Map(items.filter(o => o.nodeId).map(o => [o.nodeId, o]));
+  const shapes = obstacles(items);
   const labels = new Map(items.filter(o => o.labelFor).map(o => [o.labelFor, o]));
   for (const obj of items) {
     const label = labels.get(obj.nodeId);
@@ -156,7 +230,7 @@ export function refreshConnections(items: FabricObject[]) {
       label.setCoords();
     }
     if (!(obj instanceof Path) || !obj.connection || obj.group) continue;
-    const { path, mid } = routePath(obj.connection, nodes, obj.strokeWidth);
+    const { path, mid } = routePath(obj.connection, nodes, obj.strokeWidth, shapes);
     obj._setPath(path, true);
     obj.set({ dirty: true, perPixelTargetFind: true });
     obj.setCoords();

@@ -56,7 +56,9 @@ The API checks the request origin and limits requests per process to 10 per sock
 ## Working on the canvas
 
 - Start with the flowchart or pick a tool. Click to place a shape at its default size, or drag to size it. Shift constrains proportions. Double-click text to edit.
-- With Arrow (A) or Line (L), drag from the desired edge of one shape to the desired edge of another. The highlighted dot shows where the connector will attach. Drop near the center for automatic side selection. Select an existing connector and drag either endpoint to reconnect it. Routing follows the endpoints and does not avoid intervening shapes.
+- With Arrow (A) or Line (L), drag between shape edges. The highlighted dot shows where the connector will attach. Drop near the center for automatic side selection. Select an existing connector and drag either round endpoint to reconnect it.
+- Connectors automatically route around intervening boxes. Select a connector and click or drag the + on any segment to insert a bend. Drag each diamond independently, double-click it to remove one bend, or choose Reset path in Properties to clear all bends. Each connector supports up to 64 bends. Leave space between shapes so there is a clear route.
+- Text (T) fits the words as you type. Press Enter to add a new line. Existing wrapped paragraphs and custom-width text boxes keep their width.
 - Hold Space and drag to pan, or use the hand (H). Zoom with the wheel or pinch. F fits the drawing. Click the zoom percentage for 100%. Open the minimap and tap a location to navigate.
 - Toggle the dotted grid (G), snapping and alignment guides separately. Hold Alt while moving to bypass snapping. Shift-click to select several objects and use the alignment controls in Properties.
 - Use Ctrl/Cmd+C, X, V or D to copy, cut, paste or duplicate within the editor. Ctrl/Cmd+G groups or ungroups a selection. Groups support one level. Group standalone shapes before connecting or labeling them.

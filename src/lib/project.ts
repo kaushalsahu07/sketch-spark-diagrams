@@ -1,5 +1,5 @@
 import * as fabric from "fabric";
-import { protect, refreshConnections, type Endpoint } from "./geometry.ts";
+import { MAX_BENDS, protect, refreshConnections, type Endpoint } from "./geometry.ts";
 
 // Preserve the editor's Fabric 6 coordinate convention for new and existing boards.
 fabric.FabricObject.ownDefaults.originX = "left";
@@ -50,6 +50,16 @@ function readShape(value: unknown, generated: boolean, child = false): Shape {
       const link = raw.connection as Record<string, unknown>;
       check(["straight", "elbow", "curve"].includes(String(link.route)) && typeof link.route === "string");
       options.connection = { start: endpoint(link.start), end: endpoint(link.end), route: link.route, arrow: link.arrow === true };
+      // Older projects recorded just one optional bend.
+      const points=link.bends===undefined && link.bend!==undefined ? [link.bend] : link.bends;
+      if (points!==undefined) {
+        check(Array.isArray(points) && points.length<=MAX_BENDS);
+        const bends=points.map(bend=>{
+          check(bend && number(bend.x) && number(bend.y));
+          return {x:bend.x,y:bend.y};
+        });
+        Object.assign(options.connection,{bends});
+      }
     }
     if (Array.isArray(raw.strokeDashArray) && raw.strokeDashArray.length === 2 &&
       raw.strokeDashArray.every(n => number(n) && n > 0)) options.strokeDashArray = raw.strokeDashArray;
@@ -153,7 +163,17 @@ export function createObjects(project: Project, dark: boolean): fabric.FabricObj
         case "line": return new fabric.Line([x1, y1, x2, y2] as [number, number, number, number], props);
         case "polygon": return new fabric.Polygon(points as fabric.XY[], props);
         case "path": return new fabric.Path(path as fabric.TSimplePathData, props);
-        case "textbox": return new fabric.Textbox(text as string, props);
+        case "textbox": {
+          const box=new fabric.Textbox(text as string,props);
+          // Migrate short text created with the old 200px default. Keep wrapped
+          // paragraphs and custom widths intact, including their line breaks.
+          if (props.width!==200 || box.textLines.length!==1 || box.direction==="rtl" ||
+              box.flipX || box.skewX || box.skewY || box.textAlign.startsWith("justify")) return box;
+          const align=box.textAlign==="center"?"center":box.textAlign==="right"?"right":"left";
+          const fitted=new fabric.IText(text as string,props);
+          fitted.setPositionByOrigin(box.getPointByOrigin(align,"top"),align,"top");
+          return fitted;
+        }
         default: return new fabric.IText(text as string, props);
       }
     }

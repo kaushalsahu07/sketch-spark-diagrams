@@ -2,7 +2,7 @@ import * as f from "fabric";
 import { toast } from "sonner";
 import { boardHistory, type BoardStore } from "./history";
 import { createObjects, readProject } from "./project";
-import { anchorPoint, attach, bounds, identify, nearestAnchor, protect, refreshConnections, routePath, type Link, type Route } from "./geometry";
+import { anchorPoint, attach, bounds, identify, MAX_BENDS, nearestAnchor, obstacles, protect, refreshConnections, routePath, type Link, type Route } from "./geometry";
 import { round, Viewport } from "./viewport";
 
 export const keys = { select: "v", hand: "h", draw: "p", rectangle: "r", circle: "c", diamond: "d",
@@ -154,6 +154,27 @@ export class Editor {
     this.view.lines = {};
     this.update();
   }
+  addBend(index:number, point:f.XY) {
+    const link=this.single?.connection;
+    if (!link || this.single.locked || (link.bends?.length??0)>=MAX_BENDS) return false;
+    (link.bends??=[]).splice(index,0,{x:point.x,y:point.y});
+    this.sync();
+    return true;
+  }
+  bend(index:number, event: PointerEvent) {
+    const link=this.single?.connection;
+    if (!link?.bends?.[index] || this.single.locked) return;
+    const {x,y}=this.canvas.getScenePoint(event);
+    link.bends[index]={x,y};
+    this.sync();
+  }
+  resetBend(index?:number) {
+    const link=this.single?.connection;
+    if (!link?.bends?.length || this.single.locked) return;
+    if (index!==undefined) link.bends.splice(index,1);
+    if (index===undefined || !link.bends.length) delete link.bends;
+    this.finish();
+  }
   retarget(side: "start" | "end", event: PointerEvent) {
     const link = this.single?.connection;
     if (!link) return;
@@ -212,7 +233,7 @@ export class Editor {
       const obj = this.hit(e.scenePoint, false);
       if (obj) this.remove([obj]);
     } else if (this.tool === "text") {
-      const obj = new f.Textbox("Type here", { left:p.x, top:p.y, width:200, fontFamily:this.font,
+      const obj = new f.IText("Type here", { left:p.x, top:p.y, fontFamily:this.font,
         fontSize:this.fontSize, fill:this.paint, cursorColor:this.paint });
       this.canvas.add(obj);
       this.setTool("select");
@@ -273,7 +294,7 @@ export class Editor {
         end: attach(b,target !== this.source ? target : undefined),
         route:this.route, arrow:this.tool === "arrow" };
       const nodes = new Map(this.items.filter(o => o.nodeId).map(o => [o.nodeId,o]));
-      const obj = new f.Path(routePath(connection,nodes,this.weight).path,
+      const obj = new f.Path(routePath(connection,nodes,this.weight,obstacles(this.items)).path,
         {...opts, fill:"transparent", strokeLineCap:"round", perPixelTargetFind:true});
       obj.connection = connection;
       return obj;
@@ -419,7 +440,8 @@ export class Editor {
       const data = o.toObject();
       if (o.connection) {
         const {p,q} = routePath(o.connection,nodes,o.strokeWidth);
-        data.connection = { ...o.connection, start:{...o.connection.start,x:p.x,y:p.y},end:{...o.connection.end,x:q.x,y:q.y} };
+        data.connection = { ...o.connection, bends:o.connection.bends?.map(point=>({...point})),
+          start:{...o.connection.start,x:p.x,y:p.y},end:{...o.connection.end,x:q.x,y:q.y} };
       }
       return data;
     });
@@ -435,6 +457,9 @@ export class Editor {
       if (o.nodeId) o.nodeId = ids.get(o.nodeId);
       if (o.labelFor) o.labelFor = ids.get(o.labelFor);
       if (o.connection) {
+        for (const bend of o.connection.bends??[]) {
+          bend.x+=this.offset; bend.y+=this.offset;
+        }
         for (const pt of [o.connection.start,o.connection.end]) {
           pt.id = ids.get(pt.id);
           pt.x += this.offset;
@@ -462,6 +487,10 @@ export class Editor {
     for(const obj of incoming) {
       if(obj.nodeId) obj.nodeId=ids.get(obj.nodeId);
       if(obj.labelFor) obj.labelFor=ids.get(obj.labelFor);
+      for(const bend of obj.connection?.bends??[]) {
+        bend.x+=dx;
+        bend.y+=dy;
+      }
       if(obj.connection) for(const point of [obj.connection.start,obj.connection.end]) {
         point.id=ids.get(point.id);
         point.x+=dx; point.y+=dy;

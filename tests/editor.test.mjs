@@ -4,6 +4,7 @@ import { Rect, Path, Group, Circle, Point, Polygon } from "fabric";
 import { createObjects, readProject, applyTheme } from "../src/lib/project.ts";
 import { anchorPoint, attach, bounds, fit, guide, identify, refreshConnections, routePath } from "../src/lib/geometry.ts";
 import { Viewport } from "../src/lib/viewport.ts";
+import { crosses, detour, safeBend } from "../src/lib/routing.ts";
 
 const restore = items => createObjects(readProject({objects:items.map(item => item.toObject())}), false);
 
@@ -81,6 +82,83 @@ test("straight and curved routing support a free endpoint and no arrowhead", () 
   edge.connection.route="straight";
   refreshConnections([left,edge]);
   assert.deepEqual(edge.path[1],["L",450,120]);
+});
+
+test("a box with no ID reroutes existing connectors and moving it away restores the original route", () => {
+  const block = new Rect({left:160,top:-20,width:70,height:170,strokeWidth:0});
+  for (const route of ["straight","curve","elbow"]) {
+    block.set({top:-20}).setCoords();
+    const [a,b,edge] = diagram(route);
+    const before = edge.path;
+    refreshConnections([a,b,block,edge]);
+    assert.notDeepEqual(edge.path,before);
+    assert.ok(edge.path.some(cmd=>cmd[2]<-20 || cmd[2]>150));
+    assert.equal(edge.path[0][1],111);
+    assert.equal(edge.path[1][2],edge.path[0][2]);
+    const restored=restore([a,b,block,edge]);
+    assert.deepEqual(restored[3].path,edge.path);
+    block.set({top:300}).setCoords();
+    refreshConnections([a,b,block,edge]);
+    assert.deepEqual(edge.path,before);
+  }
+});
+
+test("manual bend survives serialization, holds the handle on the path and resets cleanly", () => {
+  const [a,b,arrow] = diagram("straight");
+  const before=arrow.path;
+  arrow.connection.bend={x:180,y:240};
+  const [left,right,edge]=restore([a,b,arrow]);
+  const nodes=new Map([[left.nodeId,left],[right.nodeId,right]]);
+  const {mid,p,q}=routePath(edge.connection,nodes,2);
+  assert.deepEqual(mid,new Point(180,240));
+  assert.deepEqual(edge.path.slice(0,3),[["M",p.x,p.y],["L",180,240],["L",q.x,q.y]]);
+  assert.deepEqual(edge.connection.bends,[{x:180,y:240}]);
+  delete edge.connection.bends;
+  refreshConnections([left,right,edge]);
+  assert.deepEqual(edge.path,before);
+  arrow.connection.bend={x:Infinity,y:10};
+  assert.throws(()=>restore([arrow]),/Invalid/);
+});
+
+test("multiple bends preserve order, separate handles, endpoints and the final arrow direction", () => {
+  const [a,b,arrow]=diagram("straight");
+  const points=[{x:140,y:160},{x:195,y:40},{x:240,y:120}];
+  arrow.connection.bends=points;
+  refreshConnections([a,b,arrow]);
+  const [left,right,edge]=restore([a,b,arrow]);
+  const nodes=new Map([[left.nodeId,left],[right.nodeId,right]]);
+  const before=routePath(edge.connection,nodes,2);
+  assert.equal(before.handles.length,4);
+  assert.deepEqual(edge.path.slice(1,4),points.map(p=>["L",p.x,p.y]));
+  edge.connection.bends[1].y=220;
+  for (const route of ["straight","elbow","curve"]) {
+    const after=routePath({...edge.connection,route},nodes,2);
+    assert.deepEqual(after.bends.map(p=>p.y),[160,220,120]);
+    assert.deepEqual(after.p,before.p);
+    assert.deepEqual(after.q,before.q);
+    assert.ok(after.handles.every(p=>Number.isFinite(p.x) && Number.isFinite(p.y)));
+  }
+  refreshConnections([left,right,edge]);
+  assert.deepEqual(edge.path.slice(-3),arrow.path.slice(-3));
+  for(const invalid of [[null],[{x:1,y:NaN}],Array(65).fill(points[0])]) {
+    arrow.connection.bends=invalid;
+    assert.throws(()=>restore([arrow]),/Invalid/);
+  }
+});
+
+test("routing avoids a cluster of overlapping blockers and keeps bends outside it", () => {
+  const boxes=[{left:20,right:95,top:-50,bottom:15},{left:70,right:110,top:-10,bottom:75},
+    {left:120,right:140,top:-80,bottom:40}];
+  const start=new Point(0,0), end=new Point(200,0);
+  const points=detour(start,end,boxes);
+  assert.ok(points.length>2);
+  assert.deepEqual(points[0],start);
+  assert.deepEqual(points.at(-1),end);
+  for(let i=1;i<points.length;i++) {
+    for(const box of boxes) assert.equal(crosses(points[i-1],points[i],box),false);
+  }
+  const bend=safeBend(new Point(85,0),boxes);
+  assert.deepEqual(bend,new Point(110,0));
 });
 
 test("malformed connections and ambiguous IDs fail validation", () => {
