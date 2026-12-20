@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { boardHistory } from "@/lib/history";
 import * as fabric from "fabric";
 import { Toolbar } from "./Toolbar";
 import { AIAssistant } from "./AIAssistant";
 import { ExportPanel } from "./ExportPanel";
 import { toast } from "sonner";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useTheme } from "@/contexts/theme";
 
 export type Tool = 
   | "select" 
@@ -52,7 +53,7 @@ const SHAPE_TOOLS = new Set(['rectangle', 'circle', 'line', 'triangle', 'star', 
 
 export const Canvas = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const fabricCanvasRef = useRef<fabric.Canvas | null>(null);
+  const history = useRef<ReturnType<typeof boardHistory> | null>(null);
   const [fabricCanvas, setFabricCanvas] = useState<fabric.Canvas | null>(null);
   const [activeColor, setActiveColor] = useState("#1e40af");
   const [activeTool, setActiveTool] = useState<Tool>("select");
@@ -67,61 +68,22 @@ export const Canvas = () => {
 
   // Get theme-appropriate color
   const getThemeColor = useCallback((color: string) => {
-    if (color !== "#000000" && color !== "#ffffff" && color !== "#1e40af") {
+    if (color !== "#000000" && color !== "#ffffff") {
       return color;
     }
     return theme === 'dark' ? '#ffffff' : '#000000';
   }, [theme]);
 
-  // Debounced save to localStorage
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const saveToLocalStorage = useCallback((canvas: fabric.Canvas) => {
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-    saveTimeoutRef.current = setTimeout(() => {
-      const jsonData = canvas.toJSON();
-      localStorage.setItem('canvasData', JSON.stringify(jsonData));
-    }, 300);
-  }, []);
-
-  // Initialize canvas
   useEffect(() => {
     if (!canvasRef.current) return;
-
-    // Dispose existing canvas if it exists
-    if (fabricCanvasRef.current) {
-      fabricCanvasRef.current.dispose();
-      fabricCanvasRef.current = null;
-    }
-
     const canvas = new fabric.Canvas(canvasRef.current, {
       width: window.innerWidth,
       height: window.innerHeight,
-      backgroundColor: theme === 'dark' ? '#111827' : '#ffffff',
       isDrawingMode: false,
     });
 
-    // Load saved canvas data
-    const savedData = localStorage.getItem('canvasData');
-    if (savedData) {
-      canvas.loadFromJSON(savedData, () => {
-        canvas.renderAll();
-      });
-    }
-
-    // Setup automatic saving (debounced)
-    const handleSave = () => saveToLocalStorage(canvas);
-    canvas.on('object:modified', handleSave);
-    canvas.on('object:added', handleSave);
-    canvas.on('object:removed', handleSave);
-
-    // Initialize the drawing brush
     canvas.freeDrawingBrush = new fabric.PencilBrush(canvas);
-    canvas.freeDrawingBrush.color = getThemeColor(activeColor);
-    canvas.freeDrawingBrush.width = strokeWidth;
-
-    fabricCanvasRef.current = canvas;
+    history.current = boardHistory(canvas, message => toast.error(message));
     setFabricCanvas(canvas);
 
     const handleResize = () => {
@@ -136,38 +98,15 @@ export const Canvas = () => {
 
     return () => {
       window.removeEventListener('resize', handleResize);
-      canvas.off('object:modified', handleSave);
-      canvas.off('object:added', handleSave);
-      canvas.off('object:removed', handleSave);
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
-      if (fabricCanvasRef.current) {
-        fabricCanvasRef.current.dispose();
-        fabricCanvasRef.current = null;
-      }
+      history.current?.dispose();
+      history.current = null;
+      void canvas.dispose();
     };
   }, []);
 
-  // Handle theme changes
   useEffect(() => {
-    if (!fabricCanvas) return;
-    
-    const objects = fabricCanvas.getObjects();
-    const canvasBackgroundColor = theme === 'dark' ? '#111827' : '#ffffff';
-    
-    fabricCanvas.backgroundColor = canvasBackgroundColor;
-    objects.forEach(obj => {
-      if (obj.fill === '#000000' || obj.fill === '#ffffff') {
-        obj.set('fill', getThemeColor(obj.fill as string));
-      }
-      if (obj.stroke === '#000000' || obj.stroke === '#ffffff') {
-        obj.set('stroke', getThemeColor(obj.stroke as string));
-      }
-    });
-    
-    fabricCanvas.renderAll();
-  }, [theme, fabricCanvas]);
+    history.current?.setTheme(theme === 'dark');
+  }, [theme]);
 
   // Handle color and stroke width updates for drawing brush only
   useEffect(() => {
@@ -181,34 +120,22 @@ export const Canvas = () => {
     }
     
     fabricCanvas.renderAll();
-  }, [activeColor, strokeWidth, theme, fabricCanvas]);
+  }, [activeColor, strokeWidth, getThemeColor, fabricCanvas]);
 
-  // Apply color to selected object when color is explicitly changed
-  const applyColorToSelected = useCallback(() => {
+  const handleColorChange = useCallback((color: string) => {
+    setActiveColor(color);
     if (!fabricCanvas) return;
-
-    const themeColor = getThemeColor(activeColor);
-    const activeObject = fabricCanvas.getActiveObject();
-    
-    if (activeObject) {
-      if (activeObject.type === 'path') {
-        activeObject.set({ stroke: themeColor });
-      } else if (activeObject.type === 'textbox' || activeObject.type === 'text') {
-        activeObject.set({ fill: themeColor });
-      } else {
-        const currentFill = activeObject.fill;
-        if (currentFill === 'transparent' || currentFill === '' || !currentFill) {
-          activeObject.set({ stroke: themeColor });
-        } else {
-          activeObject.set({ 
-            fill: themeColor,
-            stroke: themeColor 
-          });
-        }
-      }
-      fabricCanvas.renderAll();
+    const paint = getThemeColor(color);
+    for (const obj of fabricCanvas.getActiveObjects()) {
+      if (obj instanceof fabric.FabricText) obj.set({ fill: paint });
+      else if (obj instanceof fabric.Path || obj instanceof fabric.Line || !obj.fill || obj.fill === 'transparent') {
+        obj.set({ stroke: paint });
+      } else obj.set({ fill: paint, stroke: paint });
     }
-  }, [fabricCanvas, activeColor, getThemeColor]);
+    fabricCanvas.getActiveObject()?.set('dirty', true);
+    fabricCanvas.requestRenderAll();
+    history.current?.commit();
+  }, [fabricCanvas, getThemeColor]);
 
   // Helper function to create a regular polygon
   const createRegularPolygon = useCallback((centerX: number, centerY: number, sides: number, radius: number) => {
@@ -263,7 +190,8 @@ export const Canvas = () => {
     activeTool: Tool,
     startPoint: { x: number; y: number },
     pointer: { x: number; y: number },
-    options: Record<string, any>
+    options: { stroke: string; fill: string; strokeWidth: number; selectable: boolean; evented: boolean;
+      hasControls?: boolean; hasBorders?: boolean; excludeFromExport?: boolean }
   ) => {
     const width = Math.abs(pointer.x - startPoint.x);
     const height = Math.abs(pointer.y - startPoint.y);
@@ -285,7 +213,7 @@ export const Canvas = () => {
           strokeWidth: options.strokeWidth,
           selectable: options.selectable,
           evented: options.evented,
-          ...(options.isTemporary !== undefined ? { isTemporary: options.isTemporary } : {}),
+          ...(options.excludeFromExport !== undefined ? { excludeFromExport: options.excludeFromExport } : {}),
           ...(options.hasControls !== undefined ? { hasControls: options.hasControls } : {}),
           ...(options.hasBorders !== undefined ? { hasBorders: options.hasBorders } : {}),
         });
@@ -319,8 +247,8 @@ export const Canvas = () => {
   useEffect(() => {
     if (!fabricCanvas) return;
 
-    const handleMouseDown = (e: any) => {
-      const pointer = fabricCanvas.getPointer(e.e);
+    const handleMouseDown = (e: fabric.TPointerEventInfo) => {
+      const pointer = e.scenePoint;
       
       // Handle text tool
       if (activeTool === 'text') {
@@ -354,14 +282,14 @@ export const Canvas = () => {
       }
     };
 
-    const handleMouseMove = (e: any) => {
+    const handleMouseMove = (e: fabric.TPointerEventInfo) => {
       if (!isDrawing || !startPoint || !isShapeTool(activeTool)) return;
 
-      const pointer = fabricCanvas.getPointer(e.e);
+      const pointer = e.scenePoint;
       
       // Remove any temporary shape
       const objects = fabricCanvas.getObjects();
-      const tempShape = objects.find(obj => (obj as any).isTemporary);
+      const tempShape = objects.find(obj => obj.excludeFromExport);
       if (tempShape) {
         fabricCanvas.remove(tempShape);
       }
@@ -372,7 +300,7 @@ export const Canvas = () => {
         strokeWidth,
         selectable: false,
         evented: false,
-        isTemporary: true,
+        excludeFromExport: true,
       };
 
       const shape = createShape(activeTool, startPoint, pointer, shapeOptions);
@@ -382,15 +310,15 @@ export const Canvas = () => {
       }
     };
 
-    const handleMouseUp = (e: any) => {
+    const handleMouseUp = (e: fabric.TPointerEventInfo) => {
       if (!isDrawing || !startPoint || !isShapeTool(activeTool)) return;
       
-      const pointer = fabricCanvas.getPointer(e.e);
+      const pointer = e.scenePoint;
       setIsDrawing(false);
       
       // Remove temporary shape
       const objects = fabricCanvas.getObjects();
-      const tempShape = objects.find(obj => (obj as any).isTemporary);
+      const tempShape = objects.find(obj => obj.excludeFromExport);
       if (tempShape) {
         fabricCanvas.remove(tempShape);
       }
@@ -436,23 +364,6 @@ export const Canvas = () => {
     };
   }, [fabricCanvas, activeTool, isDrawing, startPoint, activeColor, strokeWidth, createShape, isShapeTool, getThemeColor]);
 
-  // Handle keyboard events for delete
-  useEffect(() => {
-    if (!fabricCanvas) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Delete' && fabricCanvas.getActiveObjects().length > 0) {
-        const activeObjects = fabricCanvas.getActiveObjects();
-        fabricCanvas.discardActiveObject();
-        fabricCanvas.remove(...activeObjects);
-        fabricCanvas.renderAll();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [fabricCanvas]);
-
   // Update tool setup
   useEffect(() => {
     if (!fabricCanvas) return;
@@ -474,9 +385,9 @@ export const Canvas = () => {
     });
 
     // Set up eraser tool
-    const handleEraserClick = (e: any) => {
+    const handleEraserClick = (e: fabric.TPointerEventInfo) => {
       if (activeTool !== 'eraser') return;
-      const target = fabricCanvas.findTarget(e);
+      const target = e.target;
       
       if (target) {
         fabricCanvas.remove(target);
@@ -506,15 +417,6 @@ export const Canvas = () => {
     toast("Canvas cleared!");
   }, [fabricCanvas, theme]);
 
-  // Handle undo
-  const handleUndo = useCallback(() => {
-    const objects = fabricCanvas?.getObjects();
-    if (objects && objects.length > 0) {
-      fabricCanvas?.remove(objects[objects.length - 1]);
-      fabricCanvas?.renderAll();
-    }
-  }, [fabricCanvas]);
-
   // Handle zoom
   const handleZoom = useCallback((direction: 'in' | 'out') => {
     if (!fabricCanvas) return;
@@ -524,27 +426,37 @@ export const Canvas = () => {
     fabricCanvas.renderAll();
   }, [fabricCanvas]);
 
-  // Handle color change
-  const handleColorChange = useCallback((color: string) => {
-    setActiveColor(color);
-    applyColorToSelected();
-  }, [applyColorToSelected]);
-
-  // Keyboard shortcut support for tool selection
   useEffect(() => {
     const handleShortcut = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable) return;
-      
-      const tool = KEY_TO_TOOL[e.key];
-      if (tool) {
-        setActiveTool(tool as Tool);
+      if (!fabricCanvas || isDrawing || showExport || showAI || e.defaultPrevented || e.isComposing || e.altKey) return;
+      const target = e.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [role=menu], [role=dialog]"))) return;
+      const active = fabricCanvas.getActiveObject();
+      if (active instanceof fabric.IText && active.isEditing) return;
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) {
+        if (key !== 'z' && key !== 'y') return;
+        e.preventDefault();
+        if (key === 'y' || e.shiftKey) history.current?.redo();
+        else history.current?.undo();
+        return;
+      }
+      if (key === 'delete' || key === 'backspace') {
+        const objects = fabricCanvas.getActiveObjects();
+        if (!objects.length) return;
+        e.preventDefault();
+        fabricCanvas.discardActiveObject();
+        fabricCanvas.remove(...objects);
+        return;
+      }
+      if (Object.prototype.hasOwnProperty.call(KEY_TO_TOOL, key)) {
+        setActiveTool(KEY_TO_TOOL[key] as Tool);
         e.preventDefault();
       }
     };
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, []);
+  }, [fabricCanvas, isDrawing, showAI, showExport]);
 
   return (
     <div className="relative w-full h-screen bg-gray-50 dark:bg-gray-900 overflow-hidden">
@@ -558,15 +470,24 @@ export const Canvas = () => {
           activeTool={activeTool} 
           onToolClick={handleToolClick}
           onClear={handleClear}
-          onUndo={handleUndo}
+          onUndo={() => history.current?.undo()}
+          onRedo={() => history.current?.redo()}
           onZoom={handleZoom}
-          onShowAI={() => setShowAI(true)}
+          onShowAI={() => { setActiveTool('select'); setShowAI(true); }}
           onShowExport={() => setShowExport(true)}
           activeColor={activeColor}
           onColorChange={handleColorChange}
           strokeWidth={strokeWidth}
-          onStrokeWidthChange={setStrokeWidth}
-          canvas={fabricCanvas}
+          onStrokeWidthChange={width => {
+            setStrokeWidth(width);
+            for (const obj of fabricCanvas?.getActiveObjects() ?? []) {
+              if (obj instanceof fabric.FabricText) continue;
+              obj.set({ strokeWidth: width });
+              obj.setCoords();
+            }
+            fabricCanvas?.requestRenderAll();
+            history.current?.commit();
+          }}
         />
       </div>
 
@@ -576,7 +497,6 @@ export const Canvas = () => {
           <AIAssistant 
             canvas={fabricCanvas}
             onClose={() => setShowAI(false)}
-            activeColor={getThemeColor(activeColor)}
           />
         </div>
       )}
@@ -586,6 +506,7 @@ export const Canvas = () => {
         <div className="fixed inset-0 z-50 lg:relative lg:inset-auto">
           <ExportPanel 
             canvas={fabricCanvas}
+            onImport={project => history.current?.importProject(project)}
             onClose={() => setShowExport(false)}
           />
         </div>

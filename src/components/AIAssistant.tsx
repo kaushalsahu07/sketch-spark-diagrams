@@ -3,36 +3,34 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { X, Send, Sparkles, MessageSquare, Wand2 } from "lucide-react";
-import * as fabric from "fabric";
 import { Canvas as FabricCanvas } from "fabric";
 import { toast } from "sonner";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
-import { generateMistralResponse } from "@/lib/mistral";
-import { generateChatResponse } from "@/lib/cohere";
-import { useCallback, memo } from "react";
+import { readProject, type Project } from "@/lib/project";
+import { useTheme } from "@/contexts/theme";
 import { DiagramPreview } from "@/components/DiagramPreview";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   Drawer,
-  DrawerContent,
+  DrawerContent, DrawerTitle,
 } from "@/components/ui/drawer";
 import {
   Dialog,
-  DialogContent,
+  DialogContent, DialogTitle,
 } from "@/components/ui/dialog";
 
 interface AIAssistantProps {
   canvas: FabricCanvas | null;
   onClose: () => void;
-  activeColor: string;
+
 }
 
 interface Message {
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
-  diagram?: string;
+
 }
 
 interface AIContentProps {
@@ -40,7 +38,7 @@ interface AIContentProps {
   mode: 'generate' | 'chat';
   setMode: (mode: 'generate' | 'chat') => void;
   canvas: FabricCanvas | null;
-  activeColor: string;
+
   isGenerating: boolean;
   setIsGenerating: (isGenerating: boolean) => void;
 }
@@ -50,7 +48,7 @@ const AIContent = ({
   mode,
   setMode,
   canvas,
-  activeColor,
+
   isGenerating,
   setIsGenerating,
 }: AIContentProps) => {
@@ -61,7 +59,8 @@ const AIContent = ({
   const [chatMessages, setChatMessages] = useState<Message[]>([]);
 
   // Pending diagram for preview
-  const [pendingDiagram, setPendingDiagram] = useState<any>(null);
+  const [pendingDiagram, setPendingDiagram] = useState<Project | null>(null);
+  const { theme } = useTheme();
 
   // Autofocus textarea ONLY after message is sent
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -86,164 +85,45 @@ const AIContent = ({
       .join(', ')}`;
   };
 
-  // --- CHAT HANDLER ---
-  const handleChat = async () => {
-    if (!chatPrompt.trim()) return;
-    const userMessage: Message = {
-      role: 'user',
-      content: chatPrompt,
-      timestamp: new Date()
-    };
-    setChatMessages(prev => [...prev, userMessage]);
-    setIsGenerating(true);
-
-    try {
-      const canvasDescription = getCanvasDescription();
-      const response = await generateChatResponse(chatPrompt, canvasDescription);
-      const aiMessage: Message = {
-        role: 'assistant',
-        content: response,
-        timestamp: new Date()
-      };
-      setChatMessages(prev => [...prev, aiMessage]);
-    } catch (error: any) {
-      console.error("Chat error:", error);
-      const errorMsg = error?.message || '';
-      if (errorMsg.includes('API key')) {
-        toast.error('⚠️ Chat API key is missing. Please add your Cohere API key in the .env file.');
-        setChatMessages(prev => [...prev, { role: 'assistant', content: '❌ API key not configured. Please set VITE_COHERE_API_KEY in your .env file and restart the app.', timestamp: new Date() }]);
-      } else if (errorMsg.includes('429') || errorMsg.includes('quota') || errorMsg.includes('rate')) {
-        toast.error('⏳ Too many requests. Please wait a moment and try again.');
-        setChatMessages(prev => [...prev, { role: 'assistant', content: '⏳ Rate limit reached. Please wait a few seconds before sending another message.', timestamp: new Date() }]);
-      } else if (errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('Failed to fetch')) {
-        toast.error('🌐 Network error. Please check your internet connection.');
-        setChatMessages(prev => [...prev, { role: 'assistant', content: '🌐 Could not connect to the AI service. Please check your internet connection and try again.', timestamp: new Date() }]);
-      } else {
-        toast.error('💬 Failed to get a response. Please try again.');
-        setChatMessages(prev => [...prev, { role: 'assistant', content: '❌ Something went wrong. Please try again or rephrase your question.', timestamp: new Date() }]);
-      }
-    } finally {
-      setIsGenerating(false);
-      setChatPrompt(""); // Only clear after chat completes
-    }
-  };
-
-  // --- GENERATE HANDLER ---
-
-  const handleGenerate = async () => {
-    if (!generatePrompt.trim()) return;
-    const userMessage: Message = {
-      role: 'user',
-      content: generatePrompt,
-      timestamp: new Date()
-    };
-    setGenerateMessages(prev => [...prev, userMessage]);
-    setIsGenerating(true);
-
-    try {
-      const canvasDescription = getCanvasDescription();
-      const response = await generateMistralResponse(generatePrompt, canvasDescription);
-
-      // Try to extract JSON from code fences (handles various whitespace patterns)
-      const jsonMatch = response.match(/```(?:json)?\s*\n?([\s\S]*?)\n?\s*```/);
-
-      let jsonData: any = null;
-      let jsonSource = '';
-
-      if (jsonMatch) {
-        jsonSource = jsonMatch[1].trim();
-      } else {
-        // Fallback: try to find raw JSON object in the response
-        const rawJsonMatch = response.match(/(\{[\s\S]*"objects"\s*:\s*\[[\s\S]*\][\s\S]*\})/);
-        if (rawJsonMatch) {
-          jsonSource = rawJsonMatch[1].trim();
-        }
-      }
-
-      if (jsonSource) {
-        try {
-          jsonData = JSON.parse(jsonSource);
-          // Show preview instead of directly adding to canvas
-          setPendingDiagram(jsonData);
-          const objCount = jsonData.objects?.length || 0;
-          toast.info(`🔍 Preview ready — ${objCount} element${objCount !== 1 ? 's' : ''} generated. Review and choose placement.`);
-          const cleanResponse = response
-            .replace(/```(?:json)?[\s\S]*?```/, '')
-            .replace(/\{[\s\S]*"objects"\s*:\s*\[[\s\S]*\][\s\S]*\}/, '')
-            .trim();
-          if (cleanResponse) {
-            const aiMessage: Message = {
-              role: 'assistant',
-              content: cleanResponse,
-              timestamp: new Date()
-            };
-            setGenerateMessages(prev => [...prev, aiMessage]);
-          }
-        } catch (parseError) {
-          console.error('Error parsing diagram JSON:', parseError);
-          toast.error('⚠️ The AI returned an invalid diagram. Please try again with a clearer description.');
-          const aiMessage: Message = {
-            role: 'assistant',
-            content: '❌ I generated a response but it wasn\'t in the correct format. Could you try rephrasing your request? Simpler descriptions tend to work better.',
-            timestamp: new Date()
-          };
-          setGenerateMessages(prev => [...prev, aiMessage]);
-        }
-      } else {
-        const aiMessage: Message = {
-          role: 'assistant',
-          content: response.trim(),
-          timestamp: new Date()
-        };
-        setGenerateMessages(prev => [...prev, aiMessage]);
-        toast.warning('💡 No diagram was found in the response. Try describing the diagram more specifically.');
-      }
-    } catch (error: any) {
-      console.error("Generate error:", error);
-      const errorMsg = error?.message || '';
-      let userToast = '';
-      let chatMsg = '';
-
-      if (errorMsg.includes('API key')) {
-        userToast = '🔑 Gemini API key is missing. Please add it to your .env file.';
-        chatMsg = '❌ API key not configured.\n\nPlease set VITE_GEMINI_API_KEY in your .env file and restart the dev server.';
-      } else if (errorMsg.includes('429') || errorMsg.includes('quota') || errorMsg.includes('RESOURCE_EXHAUSTED')) {
-        userToast = '⏳ API quota exceeded. Please wait or check your billing.';
-        chatMsg = '⏳ You\'ve hit the API rate limit.\n\nPlease wait a minute before trying again, or upgrade your API plan at https://aistudio.google.com';
-      } else if (errorMsg.includes('403') || errorMsg.includes('permission')) {
-        userToast = '🔒 API access denied. Please check your API key permissions.';
-        chatMsg = '🔒 Your API key doesn\'t have permission to use this model. Please check your key at https://aistudio.google.com/apikey';
-      } else if (errorMsg.includes('network') || errorMsg.includes('fetch') || errorMsg.includes('Failed to fetch')) {
-        userToast = '🌐 Network error. Check your internet connection.';
-        chatMsg = '🌐 Could not connect to Google\'s AI service. Please check your internet connection and try again.';
-      } else if (errorMsg.includes('Empty response')) {
-        userToast = '🤔 AI returned an empty response. Try again.';
-        chatMsg = '🤔 The AI didn\'t generate anything. Please try again with a different description.';
-      } else {
-        userToast = '❌ Failed to generate diagram. Please try again.';
-        chatMsg = '❌ Something went wrong while generating the diagram. Please try again or use a simpler prompt.';
-      }
-
-      toast.error(userToast);
-      const aiMessage: Message = {
-        role: 'assistant',
-        content: chatMsg,
-        timestamp: new Date()
-      };
-      setGenerateMessages(prev => [...prev, aiMessage]);
-    } finally {
-      setIsGenerating(false);
-      setGeneratePrompt("");
-    }
-  };
-
-  // Handle form submit, only affect current mode's prompt/messages
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (mode === 'chat') {
-      handleChat();
-    } else if (mode === 'generate') {
-      handleGenerate();
+    const chat = mode === "chat";
+    const prompt = (chat ? chatPrompt : generatePrompt).trim();
+    if (!prompt || isGenerating) return;
+    const append = (role: Message["role"], content: string) => {
+      const update = chat ? setChatMessages : setGenerateMessages;
+      update(prev => [...prev, { role, content, timestamp: new Date() }]);
+    };
+    setIsGenerating(true);
+    append("user", prompt);
+    try {
+      const response = await fetch("/api/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, prompt, theme, context: getCanvasDescription() }),
+        signal: AbortSignal.timeout(50000),
+      });
+      if (!response.ok) {
+        append("assistant", response.status === 429 ? "Please wait a minute before trying again."
+          : response.status === 503 ? "AI is not configured on this server."
+          : "AI service unavailable. Please try again.");
+        return;
+      }
+      const { text } = await response.json();
+      if (typeof text !== "string") throw Error();
+      if (chat) {
+        append("assistant", text);
+        setChatPrompt("");
+      } else {
+        const project = readProject(JSON.parse(text), true);
+        setPendingDiagram(project);
+        append("assistant", "Your diagram is ready to preview.");
+        setGeneratePrompt("");
+      }
+    } catch {
+      append("assistant", "Could not load a valid AI response. Please try again.");
+    } finally {
+      setIsGenerating(false);
     }
   };
 
@@ -264,6 +144,7 @@ const AIContent = ({
         <Button
           variant="ghost"
           size="icon"
+          aria-label="Close AI assistant"
           onClick={onClose}
           className="h-6 w-6 sm:h-7 sm:w-7 rounded-full text-muted-foreground 
             hover:text-primary hover:bg-primary/10 hover:scale-105
@@ -316,12 +197,7 @@ const AIContent = ({
                 )}
               >
                 <div className="text-xs sm:text-sm whitespace-pre-wrap">{message.content}</div>
-                {message.diagram && (
-                  <div
-                    className="mt-1 sm:mt-2 p-1 sm:p-2 bg-background/50 rounded-md"
-                    dangerouslySetInnerHTML={{ __html: message.diagram }}
-                  />
-                )}
+
                 <span className="text-[9px] sm:text-[10px] opacity-70 mt-1">
                   {message.timestamp.toLocaleTimeString()}
                 </span>
@@ -344,12 +220,7 @@ const AIContent = ({
                 )}
               >
                 <div className="text-xs sm:text-sm whitespace-pre-wrap">{message.content}</div>
-                {message.diagram && (
-                  <div
-                    className="mt-1 sm:mt-2 p-1 sm:p-2 bg-background/50 rounded-md"
-                    dangerouslySetInnerHTML={{ __html: message.diagram }}
-                  />
-                )}
+
                 <span className="text-[9px] sm:text-[10px] opacity-70 mt-1">
                   {message.timestamp.toLocaleTimeString()}
                 </span>
@@ -365,6 +236,8 @@ const AIContent = ({
           <div className="relative group">
             <Textarea
               ref={textareaRef}
+              maxLength={6000}
+              disabled={isGenerating}
               placeholder={mode === 'generate'
                 ? "Describe the diagram you want to create..."
                 : "Ask me anything! I can help with your canvas..."}
@@ -439,7 +312,7 @@ const AIContent = ({
 };
 
 
-export const AIAssistant = ({ canvas, onClose, activeColor }: AIAssistantProps) => {
+export const AIAssistant = ({ canvas, onClose }: AIAssistantProps) => {
   // Separate states for CHAT and GENERATE modes
   const [mode, setMode] = useState<'generate' | 'chat'>('generate');
   const [isGenerating, setIsGenerating] = useState(false);
@@ -449,7 +322,7 @@ export const AIAssistant = ({ canvas, onClose, activeColor }: AIAssistantProps) 
     mode,
     setMode,
     canvas,
-    activeColor,
+
     isGenerating,
     setIsGenerating,
   };
@@ -460,6 +333,7 @@ export const AIAssistant = ({ canvas, onClose, activeColor }: AIAssistantProps) 
     return (
       <Drawer open={true} onOpenChange={onClose}>
         <DrawerContent className="h-[85vh] max-h-[85vh]">
+          <DrawerTitle className="sr-only">AI Assistant</DrawerTitle>
           <div className="p-4 h-full overflow-hidden">
             {/* Background gradient effect */}
             <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent dark:from-primary/10" />
@@ -476,6 +350,7 @@ export const AIAssistant = ({ canvas, onClose, activeColor }: AIAssistantProps) 
     return (
       <Dialog open={true} onOpenChange={onClose}>
         <DialogContent className="sm:max-w-[500px] md:max-w-[600px] max-h-[80vh] p-4 sm:p-6">
+          <DialogTitle className="sr-only">AI Assistant</DialogTitle>
           {/* Background gradient effect */}
           <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent dark:from-primary/10 rounded-lg" />
           <AIContent {...contentProps} />

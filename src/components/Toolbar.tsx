@@ -8,7 +8,7 @@ import {
   Minus, 
   Type,
   Trash2,
-  Undo,
+  Undo, Redo,
   ZoomIn,
   ZoomOut,
   Sparkles,
@@ -36,7 +36,7 @@ import {
   HoverCardTrigger,
 } from "@/components/ui/hover-card";
 import { cn } from "@/lib/utils";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useTheme } from "@/contexts/theme";
 
 const ICON_SHORTCUTS: Record<string, string> = {
   select: '1',
@@ -65,7 +65,7 @@ interface ToolbarProps {
   onColorChange: (color: string) => void;
   strokeWidth: number;
   onStrokeWidthChange: (width: number) => void;
-  canvas: any;
+  onRedo: () => void;
 }
 
 interface ToolButtonProps {
@@ -80,6 +80,7 @@ interface ToolButtonProps {
 const ToolButton: React.FC<ToolButtonProps & { shortcut?: string }> = ({ 
   isActive, 
   onClick, 
+  label,
   icon: Icon,  
   colorClass = "blue", 
   shortcut
@@ -90,6 +91,8 @@ const ToolButton: React.FC<ToolButtonProps & { shortcut?: string }> = ({
         variant={isActive ? "default" : "ghost"}
         size="sm"
         onClick={onClick}
+        aria-label={label}
+        title={label}
         className={cn(
           "h-10 w-10 rounded-xl transition-all duration-300 transform hover:scale-105 active:scale-95 relative",
           isActive 
@@ -120,7 +123,7 @@ export const Toolbar = ({
   onColorChange,
   strokeWidth,
   onStrokeWidthChange,
-  canvas
+  onRedo
 }: ToolbarProps) => {
   const { theme, toggleTheme } = useTheme();
 
@@ -146,8 +149,8 @@ export const Toolbar = ({
     { 
       id: "eraser" as Tool, 
       icon: Eraser, 
-      label: "Reality Eraser",
-      tooltip: "Erase any part of your drawing by clicking and dragging" 
+      label: "Eraser",
+      tooltip: "Click an object to erase it"
     },
   ];
 
@@ -189,6 +192,7 @@ export const Toolbar = ({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
+              aria-label="Shapes"
               variant={shapes.some(s => s.id === activeTool) ? "default" : "ghost"}
               size="sm"
               className={cn(
@@ -251,8 +255,9 @@ export const Toolbar = ({
       {/* Spacer */}
       <div className="flex-1" />
       {/* Action buttons */}
-      <div className="flex flex-row items-center gap-2 mt-2 sm:mt-0">
+      <div className="flex flex-row items-center gap-1 sm:gap-2 mt-2 sm:mt-0">
         <ToolButton onClick={onUndo} icon={Undo} label="Undo" colorClass="blue" />
+        <ToolButton onClick={onRedo} icon={Redo} label="Redo" />
         <ToolButton onClick={onClear} icon={Trash2} label="Clear" colorClass="red" />
         <ToolButton onClick={() => onZoom('in')} icon={ZoomIn} label="Zoom In" colorClass="blue" />
         <ToolButton onClick={() => onZoom('out')} icon={ZoomOut} label="Zoom Out" colorClass="blue" />
@@ -261,6 +266,7 @@ export const Toolbar = ({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
+              aria-label="Drawing settings and AI assistant"
               variant="ghost"
               size="sm"
               className={cn(
@@ -289,6 +295,7 @@ export const Toolbar = ({
                   ].map((color) => (
                     <button
                       key={color}
+                      aria-label={`Use color ${color}`}
                       className={cn(
                         "w-8 h-8 rounded-md border-2 transition-all duration-200",
                         activeColor === color 
@@ -302,6 +309,7 @@ export const Toolbar = ({
                 </div>
                 <input
                   type="color"
+                  aria-label="Custom color"
                   value={activeColor}
                   onChange={(e) => onColorChange(e.target.value)}
                   className={cn(
@@ -319,6 +327,7 @@ export const Toolbar = ({
                 <div className="flex items-center gap-2">
                   <input
                     type="range"
+                    aria-label="Stroke width"
                     min={1}
                     max={10}
                     value={strokeWidth}
@@ -365,10 +374,10 @@ export const Toolbar = ({
               {/* AI Assistant Section */}
               <div className="space-y-2">
                 <h4 className="text-sm font-medium text-gray-800 dark:text-white">AI Assistant</h4>
+                <DropdownMenuItem onSelect={onShowAI} asChild>
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={onShowAI}
                   className={cn(
                     "w-full justify-start gap-2",
                     "text-gray-700 hover:bg-gray-100 dark:text-white dark:hover:bg-[#363d47]"
@@ -377,6 +386,7 @@ export const Toolbar = ({
                   <Sparkles className="h-4 w-4" />
                   <span>Open AI Assistant</span>
                 </Button>
+                </DropdownMenuItem>
               </div>
             </div>
           </DropdownMenuContent>

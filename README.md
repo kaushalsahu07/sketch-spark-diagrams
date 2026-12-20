@@ -1,56 +1,52 @@
-# SketchSpark : AI-Powered Whiteboard
+# SketchSpark
 
-SketchSpark is a collaborative whiteboard application that leverages AI to help users create and generate diagrams effortlessly. It combines the power of real-time collaboration with intelligent diagram generation capabilities.
+Draw and edit diagrams with React and Fabric.js. The editor saves one board in this browser for the current site address. Export JSON for an editable backup. PNG and SVG are for sharing.
 
-## Features
+## Run locally
 
-- 🎨 Interactive whiteboard interface
-- 🤖 AI-assisted diagram generation
-- 📱 Responsive design
-- 🎯 Intuitive drawing tools
-- 💾 Auto-save functionality
+Use Node.js 22.18 or newer and npm with the included package-lock.json.
 
-## Tech Stack
-
-- **Frontend Framework**: React with TypeScript
-- **Build Tool**: Vite
-- **Styling**: Tailwind CSS
-- **UI Components**: shadcn-ui
-- **State Management**: React Hooks
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js (v16 or higher)
-- npm (v7 or higher)
-
-### Installation
-
-1. Clone the repository:
-```bash
-git clone https://github.com/yourusername/sketch-spark-diagrams.git
-cd sketch-spark-diagrams
-```
-
-2. Install dependencies:
-```bash
-npm install
-```
-
-3. Start the development server:
-```bash
+```sh
+npm ci
 npm run dev
 ```
 
-4. Open your browser and navigate to `http://localhost:5173`
+Open the URL printed by Vite, normally http://127.0.0.1:8080. If you previously used localhost, keep using that hostname and port to see your existing local board.
 
-## Development
+## Optional AI setup
 
-The project uses Vite for development, which provides:
-- Fast hot module replacement (HMR)
-- TypeScript support out of the box
-- Optimized build process
+Copy .env.example to .env if you have no .env file. Configure GEMINI_API_KEY for diagram generation and COHERE_API_KEY for chat. Restart the server after changing credentials. GEMINI_MODEL and COHERE_MODEL override the model names. The editor works without AI.
+
+The browser sends the prompt, theme and counts of object types to /api/ai. The server calls the selected provider. Never put provider credentials in VITE_ or SKETCH_PUBLIC_ variables. Revoke and replace keys used in earlier public builds.
+
+## Production
+
+```sh
+npm run build
+npm start
+```
+
+The Node server serves dist and /api/ai on 127.0.0.1 using PORT or 8080. Static hosting alone supports drawing but needs a separate same-origin AI endpoint to enable AI. For a public deployment, use an HTTPS reverse proxy, set APP_ORIGIN to the exact public origin without a trailing slash, and restrict /api/ai to authenticated users at the proxy. Keep secrets on the server.
+
+The API checks the request origin and limits requests per process to 10 per socket IP and 60 overall per minute. A reverse proxy shares one socket IP across users. Configure per-user quotas at the gateway and spending limits at each provider. The built-in limits do not authenticate users.
+
+## Editing and recovery
+
+- Use Ctrl/Cmd+Z to undo and Ctrl/Cmd+Shift+Z or Ctrl+Y to redo. History retains up to 50 changes in memory and resets on reload.
+- The editor accepts SketchSpark shape and text JSON up to 5 MB and 3,000 objects. External images, nested groups and arbitrary Fabric properties are unsupported. Import replaces the board and can be undone.
+- If a saved drawing fails to load, the editor tries to keep its raw data under a timestamped canvasData.backup key in browser storage. Export JSON before leaving if autosave is unavailable.
+
+## Checks
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm audit
+```
+
+Tests use local HTTP requests and mocked provider responses. They require no AI credits.
 
 ## Contributing
 

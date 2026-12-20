@@ -2,18 +2,19 @@ import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { X, Download, Link, Image, FileText, Upload, Save, AlertTriangle } from "lucide-react";
+import { X, Download, Image, FileText, Upload, Save, AlertTriangle } from "lucide-react";
 import { Canvas as FabricCanvas } from "fabric";
+import { MAX_BYTES, readProject, type Project } from "@/lib/project";
 import { toast } from "sonner";
 
 interface ExportPanelProps {
   canvas: FabricCanvas | null;
+  onImport: (project: Project) => void;
   onClose: () => void;
 }
 
-export const ExportPanel = ({ canvas, onClose }: ExportPanelProps) => {
+export const ExportPanel = ({ canvas, onClose, onImport }: ExportPanelProps) => {
   const [projectName, setProjectName] = useState("whiteboard-diagram");
-  const [shareUrl] = useState(`${window.location.origin}/share/${Math.random().toString(36).substring(7)}`);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const exportAsPNG = () => {
@@ -54,7 +55,7 @@ export const ExportPanel = ({ canvas, onClose }: ExportPanelProps) => {
     
     try {
       // Get the JSON representation of the canvas
-      const json = JSON.stringify(canvas.toJSON(), null, 2);
+      const json = JSON.stringify(canvas.toJSON());
       
       // Create a blob and download link
       const blob = new Blob([json], { type: 'application/json' });
@@ -78,66 +79,26 @@ export const ExportPanel = ({ canvas, onClose }: ExportPanelProps) => {
 
     const file = e.target.files[0];
     
-    if (!file.name.endsWith('.json')) {
-      toast.error("Please select a JSON file. Only JSON files can be imported for full editability.");
+    e.target.value = "";
+    if (!file.name.toLowerCase().endsWith(".json") || file.size > MAX_BYTES) {
+      toast.error("Choose a JSON project up to 5 MB.");
       return;
     }
-
-    const reader = new FileReader();
-
-    reader.onload = async (event) => {
-      if (!event.target?.result) return;
-
-      try {
-        const jsonData = JSON.parse(event.target.result as string);
-        
-        // Clear the current canvas
-        canvas.clear();
-
-        // Load the JSON data into the canvas
-        canvas.loadFromJSON(jsonData, () => {
-          // Make all objects fully editable
-          canvas.getObjects().forEach(obj => {
-            obj.set({
-              selectable: true,
-              evented: true,
-              lockMovementX: false,
-              lockMovementY: false,
-              lockRotation: false,
-              lockScalingX: false,
-              lockScalingY: false,
-              hasControls: true,
-              hasBorders: true
-            });
-          });
-
-          // Center view on the imported content
-          canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
-          canvas.renderAll();
-          
-          // Set the project name from the imported file
-          const fileName = file.name.split('.')[0];
-          setProjectName(fileName);
-          
-          toast.success("Project imported successfully! All items are now editable.");
-        });
-
-      } catch (error) {
-        toast.error("Error importing file. Please make sure it's a valid JSON project file.");
-        console.error("Import error:", error);
-      }
-    };
-
-    reader.readAsText(file);
+    try {
+      const project = readProject(JSON.parse(await file.text()));
+      if (!fileInputRef.current || canvas.disposed) return;
+      onImport(project);
+      setProjectName(file.name.slice(0, -5));
+      toast.success("Project imported. Use Undo to restore the previous board.");
+    } catch {
+      toast.error("Could not import this file. Choose a valid SketchSpark project.");
+    }
   };
 
-  const triggerFileInput = () => {
-    fileInputRef.current?.click();
-  };
 
   return (
     <div className="fixed inset-0 bg-black/20 dark:bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center">
-      <Card className="w-full max-w-2xl mx-4 bg-white dark:bg-slate-900 shadow-lg dark:shadow-slate-900/50 border dark:border-slate-800">
+      <Card className="w-full max-w-2xl max-h-[90vh] overflow-y-auto mx-4 bg-white dark:bg-slate-900 shadow-lg dark:shadow-slate-900/50 border dark:border-slate-800">
         <div className="p-6 space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -147,7 +108,7 @@ export const ExportPanel = ({ canvas, onClose }: ExportPanelProps) => {
             <Button 
               variant="ghost" 
               size="icon" 
-              onClick={onClose}
+              aria-label="Close export panel" onClick={onClose}
               className="hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full"
             >
               <X className="h-4 w-4 text-slate-500 dark:text-slate-400" />

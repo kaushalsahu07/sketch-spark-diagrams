@@ -17,10 +17,12 @@ import {
 import * as fabric from "fabric";
 import { Canvas as FabricCanvas } from "fabric";
 import { toast } from "sonner";
+import { createObjects, type Project } from "@/lib/project";
+import { useTheme } from "@/contexts/theme";
 import { cn } from "@/lib/utils";
 
 interface DiagramPreviewProps {
-  diagramJson: any;
+  diagramJson: Project;
   canvas: FabricCanvas | null;
   onAccept: () => void;
   onReject: () => void;
@@ -38,6 +40,7 @@ const PLACEMENT_OPTIONS: { id: PlacementOption; label: string; icon: React.Eleme
 ];
 
 export const DiagramPreview = ({ diagramJson, canvas, onAccept, onReject }: DiagramPreviewProps) => {
+  const { theme } = useTheme();
   const [phase, setPhase] = useState<"preview" | "placement">("preview");
   const [isPlacingCustom, setIsPlacingCustom] = useState(false);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -56,63 +59,18 @@ export const DiagramPreview = ({ diagramJson, canvas, onAccept, onReject }: Diag
     const previewCanvas = new fabric.StaticCanvas(previewCanvasRef.current, {
       width: 360,
       height: 240,
-      backgroundColor: "#1a1f2e",
+      backgroundColor: theme === "dark" ? "#111827" : "#ffffff",
     });
 
     previewFabricRef.current = previewCanvas;
 
     try {
-      const objects = diagramJson.objects.map((obj: any) => {
-        let fabricObj: fabric.Object | null = null;
-        switch (obj.type) {
-          case "rect": {
-            const { type, ...rest } = obj;
-            fabricObj = new fabric.Rect(rest);
-            break;
-          }
-          case "circle": {
-            const { type, ...rest } = obj;
-            fabricObj = new fabric.Circle(rest);
-            break;
-          }
-          case "text": {
-            const { type, ...rest } = obj;
-            const textFill = obj.fill;
-            const isDarkFill = !textFill || textFill === "black" || textFill === "#000" || textFill === "#000000";
-            fabricObj = new fabric.IText(obj.text, {
-              ...rest,
-              fill: isDarkFill ? "white" : textFill,
-              selectable: false,
-              evented: false,
-            });
-            break;
-          }
-          case "line": {
-            const { type, x1, y1, x2, y2, ...rest } = obj;
-            fabricObj = new fabric.Line([x1, y1, x2, y2], rest);
-            break;
-          }
-          case "path": {
-            const { type, path, ...rest } = obj;
-            fabricObj = new fabric.Path(path, rest);
-            break;
-          }
-          default:
-            return null;
-        }
-        if (fabricObj) {
-          if (obj.fill) fabricObj.set("fill", obj.fill);
-          if (obj.stroke) fabricObj.set("stroke", obj.stroke);
-          if (obj.strokeWidth) fabricObj.set("strokeWidth", obj.strokeWidth);
-          if (obj.opacity !== undefined) fabricObj.set("opacity", obj.opacity);
-        }
-        return fabricObj;
-      }).filter((obj: fabric.Object | null): obj is fabric.Object => Boolean(obj));
+      const objects = createObjects(diagramJson, theme === "dark");
 
       // Calculate bounding box to fit the preview
       if (objects.length > 0) {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        objects.forEach((obj: fabric.Object) => {
+        objects.forEach((obj: fabric.FabricObject) => {
           const bound = obj.getBoundingRect();
           minX = Math.min(minX, bound.left);
           minY = Math.min(minY, bound.top);
@@ -130,7 +88,7 @@ export const DiagramPreview = ({ diagramJson, canvas, onAccept, onReject }: Diag
         const offsetX = (360 - diagramWidth * scale) / 2 - minX * scale;
         const offsetY = (240 - diagramHeight * scale) / 2 - minY * scale;
 
-        objects.forEach((obj: fabric.Object) => {
+        objects.forEach((obj: fabric.FabricObject) => {
           obj.set({
             left: (obj.left || 0) * scale + offsetX,
             top: (obj.top || 0) * scale + offsetY,
@@ -153,65 +111,20 @@ export const DiagramPreview = ({ diagramJson, canvas, onAccept, onReject }: Diag
         previewFabricRef.current = null;
       }
     };
-  }, [diagramJson]);
+  }, [diagramJson, theme, phase]);
 
   // Add diagram objects to the main canvas at a specific position
   const addDiagramToCanvas = useCallback((targetX: number, targetY: number) => {
     if (!canvas || !diagramJson?.objects) return;
 
     try {
-      const fabricObjects = diagramJson.objects.map((obj: any) => {
-        let fabricObj: fabric.Object | null = null;
-        switch (obj.type) {
-          case "rect": {
-            const { type, ...rest } = obj;
-            fabricObj = new fabric.Rect(rest);
-            break;
-          }
-          case "circle": {
-            const { type, ...rest } = obj;
-            fabricObj = new fabric.Circle(rest);
-            break;
-          }
-          case "text": {
-            const { type, ...rest } = obj;
-            const textFill = obj.fill;
-            const isDarkFill = !textFill || textFill === "black" || textFill === "#000" || textFill === "#000000";
-            fabricObj = new fabric.IText(obj.text, {
-              ...rest,
-              fill: isDarkFill ? "white" : textFill,
-              selectable: true,
-              evented: true,
-            });
-            break;
-          }
-          case "line": {
-            const { type, x1, y1, x2, y2, ...rest } = obj;
-            fabricObj = new fabric.Line([x1, y1, x2, y2], rest);
-            break;
-          }
-          case "path": {
-            const { type, path, ...rest } = obj;
-            fabricObj = new fabric.Path(path, rest);
-            break;
-          }
-          default:
-            return null;
-        }
-        if (fabricObj) {
-          if (obj.fill) fabricObj.set("fill", obj.fill);
-          if (obj.stroke) fabricObj.set("stroke", obj.stroke);
-          if (obj.strokeWidth) fabricObj.set("strokeWidth", obj.strokeWidth);
-          if (obj.opacity !== undefined) fabricObj.set("opacity", obj.opacity);
-        }
-        return fabricObj;
-      }).filter((obj: fabric.Object | null): obj is fabric.Object => Boolean(obj));
+      const fabricObjects = createObjects(diagramJson, theme === "dark");
 
       if (fabricObjects.length === 0) return;
 
       // Calculate diagram bounds
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      fabricObjects.forEach((obj: fabric.Object) => {
+      fabricObjects.forEach((obj: fabric.FabricObject) => {
         const bound = obj.getBoundingRect();
         minX = Math.min(minX, bound.left);
         minY = Math.min(minY, bound.top);
@@ -226,7 +139,7 @@ export const DiagramPreview = ({ diagramJson, canvas, onAccept, onReject }: Diag
       const offsetX = targetX - (minX + diagramWidth / 2);
       const offsetY = targetY - (minY + diagramHeight / 2);
 
-      fabricObjects.forEach((obj: fabric.Object) => {
+      fabricObjects.forEach((obj: fabric.FabricObject) => {
         obj.set({
           left: (obj.left || 0) + offsetX,
           top: (obj.top || 0) + offsetY,
@@ -236,8 +149,6 @@ export const DiagramPreview = ({ diagramJson, canvas, onAccept, onReject }: Diag
       });
 
       canvas.renderAll();
-      const canvasJson = canvas.toJSON();
-      localStorage.setItem("canvasData", JSON.stringify(canvasJson));
 
       const objCount = fabricObjects.length;
       toast.success(`✨ Diagram placed with ${objCount} element${objCount !== 1 ? "s" : ""}!`);
@@ -246,7 +157,7 @@ export const DiagramPreview = ({ diagramJson, canvas, onAccept, onReject }: Diag
       console.error("Error placing diagram on canvas:", error);
       toast.error("⚠️ Could not place the diagram. Try again.");
     }
-  }, [canvas, diagramJson, onAccept]);
+  }, [canvas, diagramJson, theme, onAccept]);
 
   // Handle preset placement
   const handlePresetPlacement = useCallback((placement: PlacementOption) => {
@@ -287,15 +198,16 @@ export const DiagramPreview = ({ diagramJson, canvas, onAccept, onReject }: Diag
         y = canvasHeight / 2;
     }
 
-    addDiagramToCanvas(x, y);
+    const scene = new fabric.Point(x, y).transform(fabric.util.invertTransform(canvas.viewportTransform));
+    addDiagramToCanvas(scene.x, scene.y);
   }, [canvas, addDiagramToCanvas]);
 
   // Handle custom placement (click on canvas)
   useEffect(() => {
     if (!isPlacingCustom || !canvas) return;
 
-    const handleCanvasClick = (e: any) => {
-      const pointer = canvas.getPointer(e.e);
+    const handleCanvasClick = (e: fabric.TPointerEventInfo) => {
+      const pointer = e.scenePoint;
       setIsPlacingCustom(false);
       addDiagramToCanvas(pointer.x, pointer.y);
     };
@@ -345,9 +257,6 @@ export const DiagramPreview = ({ diagramJson, canvas, onAccept, onReject }: Diag
           </Card>
         </div>
 
-        {/* Make canvas clickable */}
-        <div className="absolute inset-0 pointer-events-auto cursor-crosshair" 
-          style={{ zIndex: -1 }} />
       </div>
     );
   }
@@ -455,7 +364,7 @@ export const DiagramPreview = ({ diagramJson, canvas, onAccept, onReject }: Diag
         {/* Placement grid */}
         <div className="px-5 pb-3">
           <div className="grid grid-cols-3 gap-2.5">
-            {PLACEMENT_OPTIONS.map((option) => {
+            {PLACEMENT_OPTIONS.filter(option => option.id !== "custom" || window.innerWidth >= 1024).map((option) => {
               const Icon = option.icon;
               return (
                 <button
