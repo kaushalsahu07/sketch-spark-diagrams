@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, useReducer } from "react";
 import * as f from "fabric";
-import { Sparkles, Undo2, Redo2, Moon, Sun, Download, Trash2, Check, Workflow } from "lucide-react";
+import { Sparkles, Undo2, Redo2, Moon, Sun, Download, Trash2, Check, Workflow, LayoutGrid } from "lucide-react";
 import { useTheme } from "@/contexts/theme";
 import { Editor } from "@/lib/editor";
+import { boardSession, type Board, type Library } from "@/lib/library";
+import { readProject } from "@/lib/project";
+import { toast } from "sonner";
 import { GRID } from "@/lib/viewport";
 import { identify, ports, routePath } from "@/lib/geometry";
 import { Toolbar, Action, Navigation } from "./Toolbar";
@@ -76,25 +79,32 @@ function Overlay({ed}: {ed:Editor}) {
     {v.lines.y !== undefined && <div className="ed-guide horizontal" style={{top:y+v.lines.y*z}}/>}
     {[ed.connectingFrom,ed.hover].filter(Boolean).map((o,i) => ports(o).map((p,j) =>
       <span className="ed-port" key={i+"-"+j} style={{left:x+p.x*z,top:y+p.y*z}}/>))}
+    {ed.landing && <span className="ed-port ed-landing" style={{left:x+ed.landing.x*z,top:y+ed.landing.y*z}}/>}
     </div>
   </>;
 }
 
 type Panel = "ai" | "export" | "clear" | null;
-export function Canvas() {
+export function Canvas({board,library,home}: {board:Board;library:Library;home:()=>void}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ed, setEditor] = useState<Editor>();
   const [, redraw] = useReducer(i => i + 1, 0);
   const [panel, setPanel] = useState<Panel>(null);
-  const [name, setName] = useState(() => {
-    try { return localStorage.getItem("boardName") || "Untitled board"; } catch {return "Untitled board";}
-  });
+  const [name, setName] = useState(board.name);
+  const savedName = useRef(board.name);
   const {theme,toggleTheme} = useTheme();
   useEffect(() => {
     const host = ref.current.parentElement;
     const canvas = new f.Canvas(ref.current, { width:host.clientWidth, height:host.clientHeight, preserveObjectStacking:true,
       enablePointerEvents:true, selectionColor:"#7654ed16", selectionBorderColor:"#7354eb", targetFindTolerance:5 });
-    const editor = new Editor(canvas, redraw);
+    let editor:Editor;
+    try { editor = new Editor(canvas, redraw,boardSession(library,board)); }
+    catch {
+      void canvas.dispose();
+      toast.error("Could not load this board. Restore an earlier version from My boards.");
+      home();
+      return;
+    }
     setEditor(editor);
     const resize = new ResizeObserver(() => {
       if (host.clientWidth <= 920) editor.panel = false;
@@ -103,7 +113,7 @@ export function Canvas() {
     });
     resize.observe(host);
     return () => {resize.disconnect(); editor.dispose();};
-  }, []);
+  }, [board,library,home]);
   useEffect(() => { ed?.setTheme(theme==="dark"); },[ed,theme]);
   useEffect(() => {
     if (!ed) return;
@@ -120,13 +130,24 @@ export function Canvas() {
   }, [ed,panel]);
 
   function rename(value: string) {
-    const next = value.trim() || "Untitled board";
+    const next = value.trim().slice(0,64) || "Untitled board";
     setName(next);
-    try { localStorage.setItem("boardName",next); } catch { /* Session only */ }
+    if (next === savedName.current) return;
+    savedName.current = next;
+    library.update(board.id,{name:next}).catch(()=>{
+      if (savedName.current === next) savedName.current = "";
+      toast.error("Could not save the name.");
+    });
+  }
+  async function returnToBoards() {
+    if (await ed.history.flush()) return home();
+    toast.error("Changes haven't been saved. Export JSON before leaving.", {
+      action: {label:"Leave anyway", onClick:home},
+    });
   }
   const open = (value: Panel) => {
     ed.setTool("select");
-    ed.select([]);
+    if(value!=="export") ed.select([]);
     setPanel(value);
   };
   const ai = () => open("ai");
@@ -136,6 +157,7 @@ export function Canvas() {
     {ed && <>
       <Overlay ed={ed}/>
       <header className="ed-header">
+        <Action label="My boards" icon={LayoutGrid} onClick={returnToBoards}/>
         <div className="ed-brand">
           <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
             <rect width="32" height="32" rx="10" fill="#7150ec"/>
@@ -167,7 +189,11 @@ export function Canvas() {
         ed.selected.length ? "Shift + click to select more" : "Hold Space to pan  ·  Scroll to zoom"}</div>}
       {panel==="ai" && <AIAssistant canvas={ed.canvas} onClose={close}/>}
       {panel==="export" && <ExportPanel dark={ed.dark} name={name} canvas={ed.canvas} onClose={close}
-        onImport={(project, title) => {ed.history.importProject(project); rename(title); ed.started=true; ed.view.fit(); close();}}/>}
+        onImport={(data, title, mermaid) => {
+          if (mermaid) ed.insert(data);
+          else { ed.select([]); ed.history.importProject(readProject(JSON.parse(data))); rename(title); ed.started=true; ed.view.fit(); }
+          close();
+        }}/>}
       <Dialog open={panel==="clear"} onOpenChange={value => {if(!value) close();}}>
         <DialogContent className="max-w-sm rounded-2xl">
           <DialogTitle>Clear this board?</DialogTitle>

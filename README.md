@@ -1,6 +1,6 @@
 # SketchSpark
 
-Draw and edit diagrams with React and Fabric.js. The editor saves one board in this browser for the current site address. Export JSON for an editable backup. PNG and SVG are for sharing.
+Draw and edit diagrams with React and Fabric.js. Start a blank board, choose from 12 editable templates, or import a SketchSpark JSON file or Mermaid flowchart.
 
 ## Run locally
 
@@ -12,6 +12,29 @@ npm run dev
 ```
 
 Open the URL printed by Vite, normally http://127.0.0.1:8080. If you previously used localhost, keep using that hostname and port to see your existing local board.
+
+## Managing boards
+
+The dashboard lets you search, sort, star, rename and duplicate boards. Restore deleted boards from Trash. Open a board's version history to preview and restore up to 15 previous autosaves. A restored drawing becomes the latest revision.
+
+Boards and versions stay in IndexedDB in the current browser profile. Use the same protocol, hostname and port each time. The first visit imports a valid legacy drawing from local storage and leaves the original untouched. A board link only opens in a browser with that board. Export JSON before clearing site data or switching devices.
+
+## Export and import
+
+Choose the full board or select objects before opening Export & import. Selected shapes include their labels and the connectors between them. The editing grid stays out of exports.
+
+- JSON preserves editable connections, styles, groups and locks. From the dashboard, import creates a new board. In the editor, JSON replaces the current drawing and can be undone.
+- SVG is scalable. PNG and PDF use a raster image with a maximum long edge of 4,096 pixels. PDF fits the drawing on one A4 page, choosing portrait or landscape automatically.
+- Mermaid exports flowchart code for supported nodes and connections. Paste code or load a .mmd file to preview it. Importing in the editor inserts editable objects beside the current drawing.
+
+```mermaid
+flowchart LR
+  A([Request]) --> B{Approved?}
+  B -->|Yes| C[Publish]
+  B -->|No| D[Revise]
+```
+
+Mermaid import supports a subset of graph and flowchart syntax with TD, TB, BT, LR and RL directions, labeled links, chains, and basic shapes. Use up to 150 nodes, 250 links and 30,000 characters. Sequence diagrams, subgraphs, styling directives and self-loops are unsupported. Use JSON to preserve exact layout and styling.
 
 ## Optional AI setup
 
@@ -33,18 +56,17 @@ The API checks the request origin and limits requests per process to 10 per sock
 ## Working on the canvas
 
 - Start with the flowchart or pick a tool. Click to place a shape at its default size, or drag to size it. Shift constrains proportions. Double-click text to edit.
-- With Arrow (A) or Line (L), drag from one shape to another. Select the connector to change the route, add a label or toggle the arrowhead. Drag either endpoint to reconnect it. Routing follows the endpoints and does not avoid intervening shapes.
+- With Arrow (A) or Line (L), drag from the desired edge of one shape to the desired edge of another. The highlighted dot shows where the connector will attach. Drop near the center for automatic side selection. Select an existing connector and drag either endpoint to reconnect it. Routing follows the endpoints and does not avoid intervening shapes.
 - Hold Space and drag to pan, or use the hand (H). Zoom with the wheel or pinch. F fits the drawing. Click the zoom percentage for 100%. Open the minimap and tap a location to navigate.
 - Toggle the dotted grid (G), snapping and alignment guides separately. Hold Alt while moving to bypass snapping. Shift-click to select several objects and use the alignment controls in Properties.
 - Use Ctrl/Cmd+C, X, V or D to copy, cut, paste or duplicate within the editor. Ctrl/Cmd+G groups or ungroups a selection. Groups support one level. Group standalone shapes before connecting or labeling them.
 - On smaller screens, select an object and tap the sliders on the bottom toolbar to open Properties. The question mark opens the shortcut guide.
-- PNG and SVG export the whole diagram without the editing grid. PNG has a maximum long edge of 4,096 pixels. JSON retains editable connections, styles, groups and locks.
 
 ## Editing and recovery
 
 - Use Ctrl/Cmd+Z to undo and Ctrl/Cmd+Shift+Z or Ctrl+Y to redo. History retains up to 50 changes in memory and resets on reload.
 - The editor accepts SketchSpark shape and text JSON up to 5 MB and 3,000 objects. External images, nested groups and arbitrary Fabric properties are unsupported. Import replaces the board and can be undone.
-- If a saved drawing fails to load, the editor tries to keep its raw data under a timestamped canvasData.backup key in browser storage. Export JSON before leaving if autosave is unavailable.
+- If another tab saves a conflicting version, export JSON to preserve your edits before reopening. When possible, the same tab recovers interrupted saves as separate boards on reload.
 
 ## Checks
 

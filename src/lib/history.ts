@@ -1,7 +1,9 @@
 import type { Canvas } from "fabric";
 import { applyTheme, createObjects, readProject, type Project } from "./project.ts";
 
-export function boardHistory(canvas: Canvas, report: (message: string) => void, notify = () => {}) {
+export type BoardStore = { initial:string; save:(data:string) => Promise<void> };
+
+export function boardHistory(canvas: Canvas, report: (message: string) => void, notify = () => {}, store?: BoardStore) {
   const snapshot = () => JSON.stringify({ objects: canvas.toJSON().objects });
   const undo: string[] = [];
   const redo: string[] = [];
@@ -12,11 +14,29 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
   let dark = canvas.backgroundColor === "#111827";
   let autosaveEnabled = true;
 
-  let status = "Local board";
+  let status = store ? "Saved locally" : "Local board";
+  let writing = Promise.resolve(true);
+  let sequence = 0;
   function save() {
     clearTimeout(timer);
     timer = undefined;
     if (!autosaveEnabled) return;
+    if (store) {
+      const token = ++sequence;
+      status = "Saving…";
+      writing = store.save(previous).then(() => {
+        if (sequence === token && !timer) { status="Saved locally"; notify(); }
+        return true;
+      }, error => {
+        if (sequence === token) {
+          status="Save failed";
+          report(error instanceof Error ? error.message : "Save failed. Export JSON to keep your work.");
+          notify();
+        }
+        return false;
+      });
+      return;
+    }
     try { localStorage.setItem("canvasData", previous); status = "Saved locally"; }
     catch { status = "Save failed"; report("Autosave failed. Export JSON to keep your work."); }
     notify();
@@ -63,10 +83,11 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
 
   let saved: string | null = null;
   try {
-    saved = localStorage.getItem("canvasData");
+    saved = store ? store.initial : localStorage.getItem("canvasData");
     if (saved) replace(readProject(JSON.parse(saved)));
     previous = snapshot();
   } catch {
+    if (store) throw Error("Unable to open this board.");
     try {
       if (!saved) throw Error();
       const backup = "canvasData.backup." + Date.now();
@@ -95,6 +116,7 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
   function flush() {
     if (pending) commit();
     if (timer) save();
+    return writing;
   }
 
   const unsubscribe = [
@@ -110,7 +132,7 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
     get canRedo() { return redo.length > 0; },
     undo: () => travel(undo, redo),
     redo: () => travel(redo, undo),
-    commit,
+    commit, flush,
     importProject(project: Project) {
       if (pending) commit();
       replace(project);

@@ -1,7 +1,7 @@
-import { Color, FabricObject, Path, Point, type XY } from "fabric";
+import { Circle, Color, FabricObject, Path, Point, Polygon, Rect, Triangle, type XY } from "fabric";
 
 export type Route = "straight" | "elbow" | "curve";
-export type Endpoint = XY & { id?: string };
+export type Endpoint = XY & { id?: string; anchor?: XY };
 export type Link = { start: Endpoint; end: Endpoint; route: Route; arrow: boolean };
 export type Bounds = { left: number; top: number; width: number; height: number };
 
@@ -57,8 +57,60 @@ export function ports(obj: FabricObject) {
   return corners.map((p, i) => p.midPointFrom(corners[(i + 1) % 4]));
 }
 
-function port(node: FabricObject | undefined, from: XY, toward: XY) {
+// Store a point relative to the shape, so resizing and rotating preserve the user's choice.
+export function anchorPoint(node: FabricObject, anchor: XY) {
+  const [origin, right, , bottom] = node.getCoords();
+  return origin.add(right.subtract(origin).scalarMultiply(anchor.x))
+    .add(bottom.subtract(origin).scalarMultiply(anchor.y));
+}
+
+export function attach(point: Point, node?: FabricObject): Endpoint {
+  return node ? {x:point.x,y:point.y,id:identify(node),anchor:nearestAnchor(point,node)} : {x:point.x,y:point.y};
+}
+
+export function nearestAnchor(point: Point, node: FabricObject): XY | undefined {
+  const [origin, right, , bottom] = node.getCoords();
+  const w = right.distanceFrom(origin), h = bottom.distanceFrom(origin);
+  if (!w || !h) return;
+  const delta = point.subtract(origin);
+  const project = (axis: Point) => delta.x * axis.x + delta.y * axis.y;
+  const x = project(right.subtract(origin)) / w, y = project(bottom.subtract(origin)) / h;
+  // Dropping in the very center keeps automatic routing available.
+  if (Math.abs(x/w-.5) < .1 && Math.abs(y/h-.5) < .1) return;
+  const u = Math.max(0,Math.min(w,x)), v = Math.max(0,Math.min(h,y));
+  let nearest = Infinity;
+  let result: XY | undefined;
+  function candidate(px: number, py: number) {
+    const distance = Math.hypot(x-px,y-py);
+    if (distance >= nearest) return;
+    nearest = distance;
+    result = {x:Math.min(1,Math.max(0,px/w)), y:Math.min(1,Math.max(0,py/h))};
+  }
+  if (node instanceof Polygon || node instanceof Triangle) {
+    const points = node instanceof Triangle ? [new Point(0,h),new Point(w/2,0),new Point(w,h)] :
+      node.points.map(p => new Point(w*((p.x-node.pathOffset.x)/node.width+.5),h*((p.y-node.pathOffset.y)/node.height+.5)));
+    points.forEach((a,i)=>{
+      const d = points[(i+1)%points.length].subtract(a);
+      const t = Math.min(1,Math.max(0,((x-a.x)*d.x+(y-a.y)*d.y)/(d.x*d.x+d.y*d.y || 1)));
+      candidate(a.x+t*d.x,a.y+t*d.y);
+    });
+  } else {
+    const rx = node instanceof Circle ? w/2 : node instanceof Rect ? w*Math.min(.5,node.rx/node.width) : 0;
+    const ry = node instanceof Circle ? h/2 : node instanceof Rect ? h*Math.min(.5,node.ry/node.height) : 0;
+    const cx = Math.max(rx,Math.min(w-rx,u)), cy = Math.max(ry,Math.min(h-ry,v));
+    if (rx && ry && x!==cx && y!==cy) {
+      const r = Math.hypot((x-cx)/rx,(y-cy)/ry);
+      candidate(cx+(x-cx)/r,cy+(y-cy)/r);
+    } else {
+      candidate(cx,0); candidate(cx,h); candidate(0,cy); candidate(w,cy);
+    }
+  }
+  return result;
+}
+
+function port(node: FabricObject | undefined, from: XY, toward: XY, anchor?: XY) {
   if (!node) return new Point(from);
+  if (anchor) return anchorPoint(node,anchor);
   const choices = ports(node);
   const dx = toward.x - from.x, dy = toward.y - from.y;
   const score = (p: Point) => ((p.x - from.x) * dx + (p.y - from.y) * dy) /
@@ -69,7 +121,7 @@ function port(node: FabricObject | undefined, from: XY, toward: XY) {
 export function routePath(link: Link, nodes: Map<string, FabricObject>, weight: number) {
   const source = link.start.id && nodes.get(link.start.id), target = link.end.id && nodes.get(link.end.id);
   const a = source?.getCenterPoint() ?? link.start, b = target?.getCenterPoint() ?? link.end;
-  const p = port(source, a, b), q = port(target, b, a);
+  const p = port(source, a, b, link.start.anchor), q = port(target, b, a, link.end.anchor);
   const horizontal = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
   const mid = p.midPointFrom(q);
   const c = horizontal ? new Point(mid.x, p.y) : new Point(p.x, mid.y);

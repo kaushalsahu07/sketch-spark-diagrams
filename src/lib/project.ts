@@ -22,7 +22,15 @@ const validId = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0
 
 function endpoint(value: unknown): Endpoint {
   check(value && typeof value === "object" && "x" in value && "y" in value && number(value.x) && number(value.y));
-  return { x: value.x, y: value.y, ...("id" in value && validId(value.id) ? { id: value.id } : {}) };
+  const point: Endpoint = {x:value.x,y:value.y};
+  if ("id" in value && validId(value.id)) point.id = value.id;
+  if ("anchor" in value && value.anchor !== undefined) {
+    const a = value.anchor;
+    check(a && typeof a === "object" && "x" in a && "y" in a &&
+      number(a.x) && a.x >= 0 && a.x <= 1 && number(a.y) && a.y >= 0 && a.y <= 1);
+    if (point.id) point.anchor = {x:a.x,y:a.y};
+  }
+  return point;
 }
 
 type Shape = { type: string; options: Record<string, unknown> };

@@ -1,12 +1,51 @@
-
+import { useCallback, useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { Canvas } from "@/components/Canvas";
+import { Dashboard } from "@/components/Dashboard";
+import { openLibrary, recoverDraft, type Library, type Board } from "@/lib/library";
+import "@/components/projects.css";
 
-const Index = () => {
-  return (
-    <div className="min-h-screen">
-      <Canvas />
-    </div>
-  );
-};
+async function loadLibrary() {
+  const library=await openLibrary();
+  try {
+    await library.migrate(localStorage);
+  } catch {
+    toast.error("Could not migrate a saved drawing. The original data is still in browser storage.");
+  }
+  for (const item of await library.list()) {
+    try { await recoverDraft(library,item); }
+    catch { toast.error("Could not recover an interrupted save for "+item.name); }
+  }
+  return library;
+}
 
-export default Index;
+export default function Index() {
+  const [library,setLibrary]=useState<Library>();
+  const [board,setBoard]=useState<Board>();
+  const [failed,setFailed]=useState(false);
+  const {hash}=useLocation();
+  const navigate=useNavigate();
+  const id=hash.startsWith("#board/")?hash.slice(7):"";
+  const home=useCallback(()=>navigate("/"),[navigate]);
+  useEffect(()=>{
+    let active=true;
+    loadLibrary().then(value=>{if(active) setLibrary(value); else value.db.close();})
+      .catch(()=>setFailed(true));
+    return ()=>{active=false;};
+  },[]);
+  useEffect(()=>{
+    if (!library || !id) { setBoard(undefined); return; }
+    let active=true;
+    library.get(id).then(next=>{
+      if (!active) return;
+      if (next && !next.trashed) setBoard(next);
+      else {toast.error("Board unavailable. Check the Trash.");home();}
+    }).catch(()=>{if(active) home();});
+    return ()=>{active=false;};
+  },[library,id,home]);
+  if(failed) return <main className="p-12">Browser storage is unavailable. Enable IndexedDB and reload to access your boards.</main>;
+  if (!library || id && board?.id!==id) return <main className="p-12">Opening workspace…</main>;
+  if (id) return <Canvas key={board.id} board={board} library={library} home={home}/>;
+  return <Dashboard library={library} open={key=>navigate("#board/"+key)}/>;
+}

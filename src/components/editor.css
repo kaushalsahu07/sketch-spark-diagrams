@@ -20,6 +20,7 @@
 .ed-guide.vertical { top:0; bottom:0; width:1px }
 .ed-guide.horizontal { left:0; right:0; height:1px }
 .ed-port { position:absolute; transform:translate(-50%,-50%); width:11px; height:11px; border:2px solid #7656ef; border-radius:50%; background:white }
+.ed-port.ed-landing { background:#7656ef; border-color:white; box-shadow:0 0 0 4px #7656ef55 }
 .ed-endpoint { position:absolute; width:26px; height:26px; display:grid; place-items:center; pointer-events:auto; transform:translate(-50%,-50%); cursor:crosshair; touch-action:none }
 .ed-endpoint:before { content:""; width:11px; height:11px; border-radius:50%; background:var(--paper); border:2px solid var(--accent) }
 .ed-endpoint:hover:before { background:var(--accent) }

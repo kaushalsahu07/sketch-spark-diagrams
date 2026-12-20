@@ -1,205 +1,109 @@
-import { useState, useRef } from "react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { X, Download, Image, FileText, Upload, Save, AlertTriangle } from "lucide-react";
-import { Canvas as FabricCanvas } from "fabric";
-import { bounds } from "@/lib/geometry";
-import { MAX_BYTES, readProject, type Project } from "@/lib/project";
+import { useMemo, useRef, useState } from "react";
+import type { Canvas } from "fabric";
+import { ArrowDownToLine, FileJson, FileText, Braces, Image, Upload, FileCode, Copy } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { Preview } from "./Preview";
+import { MAX_BYTES, readProject } from "@/lib/project";
+import { example, flowProject, toMermaid } from "@/lib/mermaid";
+import { download, exportDrawing, snapshot, type Format } from "@/lib/transfer";
 import { toast } from "sonner";
 
-interface ExportPanelProps {
-  canvas: FabricCanvas | null;
-  dark: boolean;
-  name: string;
-  onImport: (project: Project, title: string) => void;
-  onClose: () => void;
-}
-
-export const ExportPanel = ({ name, dark, canvas, onClose, onImport }: ExportPanelProps) => {
-  const [projectName, setProjectName] = useState(name);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const exportImage = (format: "svg" | "png") => {
-    if (!canvas || !canvas.size()) {
-      toast.info("Draw something first.");
-      return;
-    }
-    const b = bounds(canvas.getObjects().map(o => o.getBoundingRect()));
-    const x = Math.floor(b.left) - 32, y = Math.floor(b.top) - 32;
-    const width = Math.ceil(b.width) + 66, height = Math.ceil(b.height) + 66;
-    const paper = dark ? "#111827" : "#ffffff";
-    const previous = canvas.backgroundColor;
-    try {
-      const link = document.createElement("a");
-      link.download = (projectName.trim() || "SketchSpark") + "." + format;
-      if (format === "svg") {
-        const svg = canvas.toSVG({ viewBox:{x,y,width,height}, width:String(width), height:String(height) })
-          .replace("</defs>", '</defs><rect x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" fill="'+paper+'"/>');
-        const url = URL.createObjectURL(new Blob([svg], {type:"image/svg+xml"}));
-        link.href = url;
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-      } else {
-        const [z,,,,tx,ty] = canvas.viewportTransform;
-        canvas.backgroundColor = paper;
-        const multiplier = Math.min(2, 4096 / Math.max(width,height)) / z;
-        link.href = canvas.toDataURL({ format, multiplier, left: x*z+tx, top: y*z+ty, width:width*z, height:height*z });
-      }
-      link.click();
-      toast.success("Exported the full diagram.");
-    } catch {
-      toast.error("Could not export the drawing. Try saving JSON.");
-    } finally { canvas.backgroundColor = previous; }
-  };
-
-  const exportAsJSON = () => {
-    if (!canvas) return;
-    
-    try {
-      // Get the JSON representation of the canvas
-      const json = JSON.stringify(canvas.toJSON());
-      
-      // Create a blob and download link
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      
-      const link = document.createElement('a');
-      link.download = `${projectName}.json`;
-      link.href = url;
-      link.click();
-      
-      URL.revokeObjectURL(url);
-      toast.success("Project exported as JSON successfully! This file can be imported later with full editability.");
-    } catch (error) {
-      toast.error("Error exporting project. Please try again.");
-      console.error("Export error:", error);
-    }
-  };
-
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!canvas || !e.target.files || e.target.files.length === 0) return;
-
-    const file = e.target.files[0];
-    
-    e.target.value = "";
-    if (!file.name.toLowerCase().endsWith(".json") || file.size > MAX_BYTES) {
-      toast.error("Choose a JSON project up to 5 MB.");
-      return;
-    }
-    try {
-      const project = readProject(JSON.parse(await file.text()));
-      if (!fileInputRef.current || canvas.disposed) return;
-      onImport(project,file.name.slice(0, -5));
-      toast.success("Project imported. Use Undo to restore the previous board.");
-    } catch {
-      toast.error("Could not import this file. Choose a valid SketchSpark project.");
-    }
-  };
-
-
-  return (
-    <div className="fixed inset-0 bg-black/20 dark:bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center">
-      <Card className="w-full max-w-2xl max-h-[90vh] overflow-y-auto mx-4 bg-white dark:bg-slate-900 shadow-lg dark:shadow-slate-900/50 border dark:border-slate-800">
-        <div className="p-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Download className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Export & Import</h2>
-            </div>
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              aria-label="Close export panel" onClick={onClose}
-              className="hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full"
-            >
-              <X className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-            </Button>
-          </div>
-
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Project Name</label>
-              <Input
-                type="text"
-                value={projectName}
-                onChange={(e) => setProjectName(e.target.value)}
-                className="bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 
-                  focus:border-blue-500 dark:focus:border-blue-400 rounded-xl
-                  text-slate-900 dark:text-slate-100"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Button
-                onClick={() => exportImage("png")}
-                className="bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80
-                  text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700
-                  rounded-xl p-4 flex items-center gap-3 transform transition-all duration-200
-                  hover:scale-105 active:scale-95 shadow dark:shadow-slate-900/50"
-              >
-                <Image className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                Export as PNG
-              </Button>
-
-              <Button
-                onClick={() => exportImage("svg")}
-                className="bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80
-                  text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700
-                  rounded-xl p-4 flex items-center gap-3 transform transition-all duration-200
-                  hover:scale-105 active:scale-95 shadow dark:shadow-slate-900/50"
-              >
-                <FileText className="w-5 h-5 text-green-600 dark:text-green-400" />
-                Export as SVG
-              </Button>
-
-              <Button
-                onClick={exportAsJSON}
-                className="bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80
-                  text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700
-                  rounded-xl p-4 flex items-center gap-3 transform transition-all duration-200
-                  hover:scale-105 active:scale-95 shadow dark:shadow-slate-900/50"
-              >
-                <Save className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                Export as JSON
-              </Button>
-
-              <div className="relative">
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleImport}
-                  accept=".json"
-                  className="hidden"
-                />
-                <Button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80
-                    text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700
-                    rounded-xl p-4 flex items-center gap-3 transform transition-all duration-200
-                    hover:scale-105 active:scale-95 shadow dark:shadow-slate-900/50"
-                >
-                  <Upload className="w-5 h-5 text-orange-600 dark:text-orange-400" />
-                  Import from JSON
-                </Button>
-              </div>
-            </div>
-
-            <div className="p-4 bg-yellow-50 dark:bg-yellow-900/20 rounded-xl border border-yellow-200 dark:border-yellow-800/50">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200">
-                    Note on Export
-                  </p>
-                  <p className="text-sm text-yellow-700 dark:text-yellow-300/80">
-                    PNG and SVG include all objects, even outside the current view. Choose JSON to keep editing later.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </Card>
-    </div>
-  );
+type Props = {
+  canvas?:Canvas; name?:string; dark?:boolean;
+  onImport:(data:string,title:string,mermaid:boolean)=>Promise<void> | void;
+  onClose:()=>void;
 };
+const formats = [
+  ["png","PNG",Image],["svg","SVG",FileCode],["pdf","PDF",FileText],
+  ["json","JSON",FileJson],["mmd","Mermaid",Braces],
+] as const;
+
+export function ExportPanel({canvas,name="Imported board",dark,onImport,onClose}:Props) {
+  const [title,setTitle]=useState(name);
+  const [tab,setTab]=useState<"export"|"json"|"mermaid">(canvas?"export":"mermaid");
+  const [format,setFormat]=useState<Format>("png");
+  const [selection,setSelection]=useState(false);
+  const [source,setSource]=useState(example);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const input=useRef<HTMLInputElement>(null);
+  const count=canvas?.getActiveObjects().length || 0;
+  const data=useMemo(()=>canvas && snapshot(canvas,selection),[canvas,selection]);
+  const preview=useMemo<{data?:string;code?:string;omitted?:number;error?:string}>(()=>{
+    try {
+      if (tab==="mermaid") return {data:flowProject(source)};
+      if (tab==="export" && format==="mmd") return toMermaid(data.objects);
+    } catch(e) { return {error:e.message}; }
+    return {};
+  },[tab,format,source,data]);
+  function switchTab(next:typeof tab) { setTab(next); setError(""); }
+  async function run(action:()=>Promise<void>) {
+    setError("");
+    setBusy(true);
+    try { await action(); } catch(e) { setError(e instanceof Error?e.message:"Please try again."); }
+    finally { setBusy(false); }
+  }
+  async function read(file?:File) {
+    if (!file) return;
+    await run(async()=>{
+      if (file.size>(tab==="json"?MAX_BYTES:120000)) throw Error("This file is too large.");
+      const content=await file.text();
+      if (!input.current) return;
+      const filename=file.name.replace(/\.[^.]*$/,"");
+      if (tab==="mermaid") {setSource(content); setTitle(filename); return;}
+      try { readProject(JSON.parse(content)); }
+      catch {throw Error("Choose a valid SketchSpark JSON file. No changes were made.");}
+      await onImport(content,filename,false);
+    });
+  }
+  const submit=()=>run(async()=>{
+    const filename=title.trim() || "SketchSpark";
+    if (tab==="mermaid") {
+      await onImport(preview.data,filename,true);
+      return;
+    }
+    download(await exportDrawing(data,format,filename,dark),filename+"."+format);
+    toast.success("Export ready");
+  });
+
+  return <Dialog open onOpenChange={open=>{if(!open && !busy) onClose();}}>
+    <DialogContent className="transfer">
+      <DialogTitle>{canvas?"Export & import":"Import a board"}</DialogTitle>
+      <DialogDescription>{canvas?"Choose a file format or bring a diagram onto your canvas.":"Create a new board from Mermaid code or a saved project."}</DialogDescription>
+      <div className="project-tabs">
+        {canvas && <button aria-pressed={tab==="export"} onClick={()=>switchTab("export")}>Export</button>}
+        <button aria-pressed={tab==="mermaid"} onClick={()=>switchTab("mermaid")}>Import Mermaid</button>
+        <button aria-pressed={tab==="json"} onClick={()=>switchTab("json")}>Import JSON</button>
+      </div>
+      {(tab==="export" || tab==="mermaid" && !canvas) && <label>{tab==="export"?"File name":"Board name"}
+        <input value={title} maxLength={64} onChange={e=>setTitle(e.target.value)}/></label>}
+      {tab==="export" ? <>
+        {count>0 && <div className="project-tabs">
+          <button aria-pressed={!selection} onClick={()=>setSelection(false)}>Full board</button>
+          <button aria-pressed={selection} onClick={()=>setSelection(true)}>Selection ({count})</button>
+        </div>}
+        <div className="formats">{formats.map(([key,label,Icon])=><button key={key} aria-pressed={format===key}
+          onClick={()=>{setFormat(key);setError("");}}><Icon size={21}/>{label}</button>)}</div>
+        {format==="mmd" && preview.code && <>
+          <textarea aria-label="Mermaid output" readOnly value={preview.code}/>
+          <button className="project-btn" onClick={()=>run(async()=>{await navigator.clipboard.writeText(preview.code);toast.success("Copied Mermaid code");})}><Copy/>Copy code</button>
+          <small>Exports node labels and connected links. Layout and styling are recalculated.{preview.omitted>0 && " Skipped "+preview.omitted+" unsupported or unconnected objects."}</small>
+        </>}
+        {format==="pdf" && <small>One A4 page, fitted to the diagram in portrait or landscape.</small>}
+        {format==="json" && <small>Save editable shapes, styles, labels and connections.</small>}
+      </> : <>
+        {tab==="mermaid" ? <>
+          <small>Paste a Mermaid flowchart or graph. Use TD, TB, BT, LR or RL. Shapes and connectors stay editable.</small>
+          <textarea aria-label="Mermaid input" spellCheck={false} value={source} maxLength={30000}
+            onChange={e=>{setSource(e.target.value);setError("");}}/>
+          {preview.data && <Preview data={preview.data}/>}
+        </> : <small>{canvas?"Replaces the current canvas. You can undo this change.":"Choose a SketchSpark JSON export up to 5 MB."}</small>}
+        <input type="file" hidden ref={input} accept={tab==="json"?".json":".mmd,.mermaid,.txt,.md"} onChange={e=>{read(e.target.files?.[0]);e.target.value="";}}/>
+        <button className="project-btn" disabled={busy} onClick={()=>input.current?.click()}><Upload/>Choose {tab==="json"?"JSON":"Mermaid"} file</button>
+      </>}
+      {(error || preview.error) && <small role="alert">{error||preview.error}</small>}
+      {tab!=="json" && <button className="project-btn primary" disabled={busy || !!preview.error || tab==="export" && !data?.objects.length && format!=="json"} onClick={submit}>
+        <ArrowDownToLine/>{busy?"Working…":tab==="mermaid"?(canvas?"Insert diagram":"Create board"):"Export as "+(format==="mmd"?"Mermaid":format.toUpperCase())}</button>}
+    </DialogContent>
+  </Dialog>;
+}

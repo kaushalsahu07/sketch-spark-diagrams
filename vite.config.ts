@@ -6,6 +6,7 @@ import path from "path";
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   envPrefix: "SKETCH_PUBLIC_",
+  optimizeDeps: { include: ["pdf-lib"] },
   server: {
     host: "127.0.0.1",
     cors: false,

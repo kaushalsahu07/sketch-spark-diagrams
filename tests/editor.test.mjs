@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Rect, Path, Group, Circle } from "fabric";
+import { Rect, Path, Group, Circle, Point, Polygon } from "fabric";
 import { createObjects, readProject, applyTheme } from "../src/lib/project.ts";
-import { bounds, fit, guide, identify, refreshConnections, routePath } from "../src/lib/geometry.ts";
+import { anchorPoint, attach, bounds, fit, guide, identify, refreshConnections, routePath } from "../src/lib/geometry.ts";
 import { Viewport } from "../src/lib/viewport.ts";
 
 const restore = items => createObjects(readProject({objects:items.map(item => item.toObject())}), false);
@@ -17,6 +17,40 @@ function diagram(route = "elbow") {
   refreshConnections([left,right,edge]);
   return [left,right,edge];
 }
+
+test("manual arrow keeps the rectangle bottom and Request top even when centers favor horizontal routing", () => {
+  const box = new Rect({left:300,top:50,width:120,height:70,strokeWidth:0});
+  const request = new Rect({left:100,top:210,width:120,height:60,rx:30,ry:30,strokeWidth:0});
+  const arrow = new Path("M 0 0 L 1 1");
+  arrow.connection = {start:attach(new Point(387,119),box),end:attach(new Point(160,210),request),route:"straight",arrow:true};
+  const [a,b,edge] = restore([box,request,arrow]);
+  const nodes = new Map([[a.nodeId,a],[b.nodeId,b]]);
+  for (const route of ["straight","elbow","curve"]) {
+    const {p,q} = routePath({...edge.connection,route},nodes,2);
+    assert.ok(p.eq(new Point(387,120)));
+    assert.ok(q.eq(new Point(160,210)));
+  }
+  a.set({scaleX:2,angle:90});
+  a.setCoords();
+  b.set({left:650});
+  b.setCoords();
+  const {p,q} = routePath(edge.connection,nodes,2);
+  assert.ok(p.distanceFrom(new Point(230,224)) < .001);
+  assert.ok(q.eq(new Point(710,210)));
+  edge.connection.end.anchor.y = -1;
+  assert.throws(()=>restore([a,b,edge]),/Invalid/);
+});
+
+test("manual anchors land on circle and diamond outlines while center drops stay automatic", () => {
+  const circle = new Circle({left:0,top:0,radius:50,strokeWidth:0});
+  const diamond = new Polygon([{x:0,y:50},{x:50,y:0},{x:100,y:50},{x:50,y:100}],{left:0,top:0,strokeWidth:0});
+  for (const shape of [circle,diamond]) {
+    const center = shape.getCenterPoint();
+    assert.equal(attach(center,shape).anchor,undefined);
+    const point = anchorPoint(shape,attach(new Point(80,80),shape).anchor);
+    assert.ok(Math.abs(point.distanceFrom(center)-(shape===circle?50:Math.sqrt(1250)))<.001);
+  }
+});
 
 test("connected arrows follow movement and resizing after JSON round-trip", () => {
   const [left,right,edge] = restore(diagram());

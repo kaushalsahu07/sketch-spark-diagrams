@@ -1,8 +1,8 @@
 import * as f from "fabric";
 import { toast } from "sonner";
-import { boardHistory } from "./history";
+import { boardHistory, type BoardStore } from "./history";
 import { createObjects, readProject } from "./project";
-import { bounds, identify, ports, protect, refreshConnections, routePath, type Link, type Route } from "./geometry";
+import { anchorPoint, attach, bounds, identify, nearestAnchor, protect, refreshConnections, routePath, type Link, type Route } from "./geometry";
 import { round, Viewport } from "./viewport";
 
 export const keys = { select: "v", hand: "h", draw: "p", rectangle: "r", circle: "c", diamond: "d",
@@ -31,6 +31,7 @@ export class Editor {
   panel = false;
   started = false;
   hover?: Item;
+  landing?: f.Point;
   private start?: f.Point;
   private source?: Item;
   private preview?: Item;
@@ -40,10 +41,10 @@ export class Editor {
   private drawing = false;
   private disposed = false;
 
-  constructor(readonly canvas: f.Canvas, private render: () => void) {
+  constructor(readonly canvas: f.Canvas, private render: () => void, store?: BoardStore) {
     const c = canvas;
     c.freeDrawingBrush = new f.PencilBrush(c);
-    this.history = boardHistory(c, msg => toast.error(msg), this.update);
+    this.history = boardHistory(c, msg => toast.error(msg), this.update, store);
     this.view = new Viewport(c, this.update, () => this.cancel());
     this.started = c.size() > 0;
     c.on("object:added", ({target}) => { this.decorate(target); this.update(); });
@@ -149,6 +150,7 @@ export class Editor {
     this.drawing = false;
     if (this.preview) this.canvas.remove(this.preview);
     this.start = this.source = this.preview = this.hover = undefined;
+    this.landing = undefined;
     this.view.lines = {};
     this.update();
   }
@@ -158,33 +160,54 @@ export class Editor {
     const point = this.canvas.getScenePoint(event);
     const hit = this.hit(point);
     const other = side === "start" ? link.end : link.start;
+    // Keep the untouched end of an older, automatically routed connector in place.
+    if (other.id && !other.anchor) {
+      const nodes = new Map(this.items.filter(o=>o.nodeId).map(o=>[o.nodeId,o]));
+      const {p,q} = routePath(link,nodes,this.single.strokeWidth);
+      other.anchor = attach(side === "start" ? q : p,nodes.get(other.id)).anchor;
+    }
     this.hover = hit && identify(hit) !== other.id ? hit : undefined;
-    link[side] = { x:point.x, y:point.y, id:this.hover?.nodeId };
+    link[side] = attach(point,this.hover);
     this.sync();
   }
   private hit(p: f.Point, nodesOnly = true) {
-    return this.items.reverse().find(o => {
+    let closest: Item | undefined;
+    let margin = 10 / this.view.scale;
+    const direct = this.items.reverse().find(o => {
       if (o.labelFor) return false;
       if (nodesOnly && !isNode(o)) return false;
-      if (nodesOnly && ports(o).some(pt => pt.distanceFrom(p) < 12 / this.view.scale)) return true;
-      if (!o.containsPoint(p)) return false;
+      if (!o.containsPoint(p)) {
+        if (!nodesOnly) return false;
+        const b = o.getBoundingRect();
+        if (p.x < b.left-margin || p.x > b.left+b.width+margin ||
+            p.y < b.top-margin || p.y > b.top+b.height+margin) return false;
+        const anchor = nearestAnchor(p,o);
+        if (anchor) {
+          const distance = anchorPoint(o,anchor).distanceFrom(p);
+          if (distance < margin) { closest = o; margin = distance; }
+        }
+        return false;
+      }
       if (!nodesOnly && (o instanceof f.Path || o instanceof f.Line)) {
         const screen = p.transform(this.view.transform);
         return !this.canvas.isTargetTransparent(o, screen.x, screen.y);
       }
       return true;
     });
+    return direct ?? closest;
   }
-  private point(e: Mouse) {
+  private point(e: Mouse, target?: Item) {
     const p = e.scenePoint;
-    return this.view.snap && !e.e.altKey ? new f.Point(round(p.x),round(p.y)) : p;
+    if (target) return new f.Point(p);
+    return this.view.snap && !e.e.altKey ? new f.Point(round(p.x),round(p.y)) : new f.Point(p);
   }
   private down = (e: Mouse) => {
     if (this.view.space || this.view.hand || ("button" in e.e && e.e.button !== 0)) return;
     this.started = true;
     this.update();
     this.drawing = this.tool === "draw";
-    const p = this.point(e);
+    this.source = this.linking ? this.hit(e.scenePoint) : undefined;
+    const p = this.point(e,this.source);
     if (this.tool === "eraser") {
       const obj = this.hit(e.scenePoint, false);
       if (obj) this.remove([obj]);
@@ -198,17 +221,19 @@ export class Editor {
       obj.selectAll();
     } else if (this.tool !== "select" && this.tool !== "draw") {
       this.start = p;
-      this.source = this.linking ? this.hit(e.scenePoint) : undefined;
     }
   };
   private move = (e: Mouse) => {
     if (this.linking) {
       const hit = this.hit(e.scenePoint);
-      if (hit !== this.hover) { this.hover = hit; this.update(); }
+      this.hover = hit;
+      const anchor = hit && nearestAnchor(e.scenePoint,hit);
+      this.landing = anchor && anchorPoint(hit,anchor);
+      this.update();
     }
     if (!this.start) return;
     if (this.preview) this.canvas.remove(this.preview);
-    this.preview = this.shape(this.start, this.point(e), this.hover, e.e.shiftKey);
+    this.preview = this.shape(this.start, this.point(e,this.hover), this.hover, e.e.shiftKey);
     this.preview.set({ excludeFromExport: true, selectable:false, evented:false });
     this.canvas.add(this.preview);
   };
@@ -223,8 +248,8 @@ export class Editor {
       }
       return;
     }
-    const start = this.start, end = this.point(e);
     const target = this.linking ? this.hit(e.scenePoint) : undefined;
+    const start = this.start, end = this.point(e,target);
     if (start.distanceFrom(end) * this.view.scale < 4) {
       if (this.linking) { this.cancel(); return; }
       end.x += 128 / this.view.scale;
@@ -244,8 +269,8 @@ export class Editor {
         if (Math.abs(b.x-a.x) > Math.abs(b.y-a.y)) b.y = a.y;
         else b.x = a.x;
       }
-      const connection: Link = { start: {x:a.x,y:a.y,id:this.source && identify(this.source)},
-        end: {x:b.x,y:b.y,id:target && target !== this.source ? identify(target) : undefined},
+      const connection: Link = { start: attach(a,this.source),
+        end: attach(b,target !== this.source ? target : undefined),
         route:this.route, arrow:this.tool === "arrow" };
       const nodes = new Map(this.items.filter(o => o.nodeId).map(o => [o.nodeId,o]));
       const obj = new f.Path(routePath(connection,nodes,this.weight).path,
@@ -426,6 +451,28 @@ export class Editor {
     this.canvas.add(...items);
     this.select(items.filter(o => !o.labelFor && (!o.connection || items.every(i => i.connection || i.labelFor))));
     this.finish();
+  }
+  insert(data:string) {
+    const incoming=createObjects(readProject(JSON.parse(data)),this.dark);
+    const area=bounds(incoming.map(item=>item.getBoundingRect()));
+    const current=this.view.content;
+    const dx=this.items.length ? current.left+current.width+90-area.left : 0;
+    const dy=this.items.length ? current.top-area.top : 0;
+    const ids=new Map(incoming.filter(o=>o.nodeId).map(o=>[o.nodeId,crypto.randomUUID()]));
+    for(const obj of incoming) {
+      if(obj.nodeId) obj.nodeId=ids.get(obj.nodeId);
+      if(obj.labelFor) obj.labelFor=ids.get(obj.labelFor);
+      if(obj.connection) for(const point of [obj.connection.start,obj.connection.end]) {
+        point.id=ids.get(point.id);
+        point.x+=dx; point.y+=dy;
+      }
+      obj.left+=dx; obj.top+=dy;
+    }
+    this.select([]);
+    this.started=true;
+    this.canvas.add(...incoming);
+    this.finish();
+    this.view.fit();
   }
   duplicate() { if (this.copy()) this.paste(); }
   travel(redo = false) {
