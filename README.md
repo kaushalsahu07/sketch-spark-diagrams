@@ -30,6 +30,16 @@ The Node server serves dist and /api/ai on 127.0.0.1 using PORT or 8080. Static 
 
 The API checks the request origin and limits requests per process to 10 per socket IP and 60 overall per minute. A reverse proxy shares one socket IP across users. Configure per-user quotas at the gateway and spending limits at each provider. The built-in limits do not authenticate users.
 
+## Working on the canvas
+
+- Start with the flowchart or pick a tool. Click to place a shape at its default size, or drag to size it. Shift constrains proportions. Double-click text to edit.
+- With Arrow (A) or Line (L), drag from one shape to another. Select the connector to change the route, add a label or toggle the arrowhead. Drag either endpoint to reconnect it. Routing follows the endpoints and does not avoid intervening shapes.
+- Hold Space and drag to pan, or use the hand (H). Zoom with the wheel or pinch. F fits the drawing. Click the zoom percentage for 100%. Open the minimap and tap a location to navigate.
+- Toggle the dotted grid (G), snapping and alignment guides separately. Hold Alt while moving to bypass snapping. Shift-click to select several objects and use the alignment controls in Properties.
+- Use Ctrl/Cmd+C, X, V or D to copy, cut, paste or duplicate within the editor. Ctrl/Cmd+G groups or ungroups a selection. Groups support one level. Group standalone shapes before connecting or labeling them.
+- On smaller screens, select an object and tap the sliders on the bottom toolbar to open Properties. The question mark opens the shortcut guide.
+- PNG and SVG export the whole diagram without the editing grid. PNG has a maximum long edge of 4,096 pixels. JSON retains editable connections, styles, groups and locks.
+
 ## Editing and recovery
 
 - Use Ctrl/Cmd+Z to undo and Ctrl/Cmd+Shift+Z or Ctrl+Y to redo. History retains up to 50 changes in memory and resets on reload.

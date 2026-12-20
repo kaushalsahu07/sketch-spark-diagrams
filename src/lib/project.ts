@@ -1,11 +1,12 @@
 import * as fabric from "fabric";
+import { protect, refreshConnections, type Endpoint } from "./geometry.ts";
 
 // Preserve the editor's Fabric 6 coordinate convention for new and existing boards.
 fabric.FabricObject.ownDefaults.originX = "left";
 fabric.FabricObject.ownDefaults.originY = "top";
 
 export const MAX_BYTES = 5 * 1024 * 1024;
-const kinds = new Set(["rect", "circle", "triangle", "polygon", "path", "line", "text", "itext", "textbox"]);
+const kinds = new Set(["group", "rect", "circle", "triangle", "polygon", "path", "line", "text", "itext", "textbox"]);
 const numeric = ["left", "top", "width", "height", "radius", "rx", "ry", "scaleX", "scaleY",
   "angle", "skewX", "skewY", "strokeWidth", "fontSize", "opacity", "x1", "y1", "x2", "y2",
   "strokeMiterLimit", "strokeDashOffset", "lineHeight", "charSpacing", "startAngle", "endAngle"];
@@ -17,13 +18,39 @@ function check(valid: unknown): asserts valid {
 }
 
 // Only copy fields the editor uses. Never pass arbitrary JSON to Fabric constructors.
-function readShape(value: unknown, generated: boolean) {
+const validId = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(v);
+
+function endpoint(value: unknown): Endpoint {
+  check(value && typeof value === "object" && "x" in value && "y" in value && number(value.x) && number(value.y));
+  return { x: value.x, y: value.y, ...("id" in value && validId(value.id) ? { id: value.id } : {}) };
+}
+
+type Shape = { type: string; options: Record<string, unknown> };
+function readShape(value: unknown, generated: boolean, child = false): Shape {
   check(value && typeof value === "object");
   const raw = value as Record<string, unknown>;
   check(typeof raw.type === "string");
   const type = raw.type.toLowerCase().replace("i-text", "itext");
   check(kinds.has(type));
   const options: Record<string, unknown> = {};
+  if (!generated) {
+    if (validId(raw.nodeId)) options.nodeId = raw.nodeId;
+    if (raw.locked === true) options.locked = true;
+    if (validId(raw.labelFor) && type === "itext" && !child) options.labelFor = raw.labelFor;
+    if (raw.connection) {
+      check(type === "path" && !child && typeof raw.connection === "object");
+      const link = raw.connection as Record<string, unknown>;
+      check(["straight", "elbow", "curve"].includes(String(link.route)) && typeof link.route === "string");
+      options.connection = { start: endpoint(link.start), end: endpoint(link.end), route: link.route, arrow: link.arrow === true };
+    }
+    if (Array.isArray(raw.strokeDashArray) && raw.strokeDashArray.length === 2 &&
+      raw.strokeDashArray.every(n => number(n) && n > 0)) options.strokeDashArray = raw.strokeDashArray;
+    if (typeof raw.backgroundColor === "string" && color.test(raw.backgroundColor)) options.backgroundColor = raw.backgroundColor;
+  }
+  if (type === "group") {
+    check(!child && !generated && Array.isArray(raw.objects) && raw.objects.length > 0 && raw.objects.length <= 3000);
+    options.objects = raw.objects.map(item => readShape(item, false, true));
+  }
   for (const key of numeric) {
     if (raw[key] === undefined) continue;
     check(number(raw[key]));
@@ -77,25 +104,41 @@ function readShape(value: unknown, generated: boolean) {
 export function readProject(data: unknown, generated = false) {
   check(data && typeof data === "object" && "objects" in data && Array.isArray(data.objects));
   check(data.objects.length <= (generated ? 200 : 3000) && (!generated || data.objects.length > 0));
-  return { objects: data.objects.map(item => readShape(item, generated)) };
+  const objects = data.objects.map(item => readShape(item, generated));
+  const ids = new Set<string>();
+  for (const { options } of objects) {
+    if (validId(options.nodeId)) {
+      check(!ids.has(options.nodeId));
+      ids.add(options.nodeId);
+    }
+  }
+  return { objects };
 }
 
 export type Project = ReturnType<typeof readProject>;
 
 export function applyTheme(obj: fabric.FabricObject, dark: boolean) {
+  if (obj instanceof fabric.Group) {
+    obj.getObjects().forEach(child => applyTheme(child, dark));
+    obj.set("dirty", true);
+  }
+  if (obj.labelFor && obj.backgroundColor) obj.set("backgroundColor", dark ? "#111827" : "#ffffff");
   for (const key of ["fill", "stroke"] as const) {
     const paint = obj[key];
-    if (typeof paint === "string" && /^(black|white|#000(000)?|#fff(fff)?)$/i.test(paint)) {
+    if (typeof paint === "string" && (paint === "#25273b" || paint === "#e5e9fa")) {
+      obj.set(key, dark ? "#e5e9fa" : "#25273b");
+    } else if (typeof paint === "string" && /^(black|white|#000(000)?|#fff(fff)?)$/i.test(paint)) {
       obj.set(key, dark ? "#ffffff" : "#000000");
     }
   }
 }
 
-export function createObjects(project: Project, dark: boolean) {
-  return project.objects.map(({ type, options }) => {
-    const { path, points, text, x1, y1, x2, y2, ...props } = options;
+export function createObjects(project: Project, dark: boolean): fabric.FabricObject[] {
+  const result = project.objects.map(({ type, options }) => {
+    const { path, points, text, objects, x1, y1, x2, y2, ...props } = options;
     function create(): fabric.FabricObject {
       switch (type) {
+        case "group": return new fabric.Group(createObjects({ objects: objects as Shape[] }, dark), props);
         case "rect": return new fabric.Rect(props);
         case "circle": return new fabric.Circle(props);
         case "triangle": return new fabric.Triangle(props);
@@ -108,6 +151,9 @@ export function createObjects(project: Project, dark: boolean) {
     }
     const obj = create();
     applyTheme(obj, dark);
+    protect(obj);
     return obj;
   });
+  refreshConnections(result);
+  return result;
 }

@@ -4,50 +4,52 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { X, Download, Image, FileText, Upload, Save, AlertTriangle } from "lucide-react";
 import { Canvas as FabricCanvas } from "fabric";
+import { bounds } from "@/lib/geometry";
 import { MAX_BYTES, readProject, type Project } from "@/lib/project";
 import { toast } from "sonner";
 
 interface ExportPanelProps {
   canvas: FabricCanvas | null;
-  onImport: (project: Project) => void;
+  dark: boolean;
+  name: string;
+  onImport: (project: Project, title: string) => void;
   onClose: () => void;
 }
 
-export const ExportPanel = ({ canvas, onClose, onImport }: ExportPanelProps) => {
-  const [projectName, setProjectName] = useState("whiteboard-diagram");
+export const ExportPanel = ({ name, dark, canvas, onClose, onImport }: ExportPanelProps) => {
+  const [projectName, setProjectName] = useState(name);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const exportAsPNG = () => {
-    if (!canvas) return;
-    
-    const dataURL = canvas.toDataURL({
-      format: 'png',
-      quality: 1,
-      multiplier: 2,
-    });
-    
-    const link = document.createElement('a');
-    link.download = `${projectName}.png`;
-    link.href = dataURL;
-    link.click();
-    
-    toast("PNG exported successfully!");
-  };
-
-  const exportAsSVG = () => {
-    if (!canvas) return;
-    
-    const svg = canvas.toSVG();
-    const blob = new Blob([svg], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(blob);
-    
-    const link = document.createElement('a');
-    link.download = `${projectName}.svg`;
-    link.href = url;
-    link.click();
-    
-    URL.revokeObjectURL(url);
-    toast("SVG exported successfully!");
+  const exportImage = (format: "svg" | "png") => {
+    if (!canvas || !canvas.size()) {
+      toast.info("Draw something first.");
+      return;
+    }
+    const b = bounds(canvas.getObjects().map(o => o.getBoundingRect()));
+    const x = Math.floor(b.left) - 32, y = Math.floor(b.top) - 32;
+    const width = Math.ceil(b.width) + 66, height = Math.ceil(b.height) + 66;
+    const paper = dark ? "#111827" : "#ffffff";
+    const previous = canvas.backgroundColor;
+    try {
+      const link = document.createElement("a");
+      link.download = (projectName.trim() || "SketchSpark") + "." + format;
+      if (format === "svg") {
+        const svg = canvas.toSVG({ viewBox:{x,y,width,height}, width:String(width), height:String(height) })
+          .replace("</defs>", '</defs><rect x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" fill="'+paper+'"/>');
+        const url = URL.createObjectURL(new Blob([svg], {type:"image/svg+xml"}));
+        link.href = url;
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      } else {
+        const [z,,,,tx,ty] = canvas.viewportTransform;
+        canvas.backgroundColor = paper;
+        const multiplier = Math.min(2, 4096 / Math.max(width,height)) / z;
+        link.href = canvas.toDataURL({ format, multiplier, left: x*z+tx, top: y*z+ty, width:width*z, height:height*z });
+      }
+      link.click();
+      toast.success("Exported the full diagram.");
+    } catch {
+      toast.error("Could not export the drawing. Try saving JSON.");
+    } finally { canvas.backgroundColor = previous; }
   };
 
   const exportAsJSON = () => {
@@ -87,8 +89,7 @@ export const ExportPanel = ({ canvas, onClose, onImport }: ExportPanelProps) => 
     try {
       const project = readProject(JSON.parse(await file.text()));
       if (!fileInputRef.current || canvas.disposed) return;
-      onImport(project);
-      setProjectName(file.name.slice(0, -5));
+      onImport(project,file.name.slice(0, -5));
       toast.success("Project imported. Use Undo to restore the previous board.");
     } catch {
       toast.error("Could not import this file. Choose a valid SketchSpark project.");
@@ -130,7 +131,7 @@ export const ExportPanel = ({ canvas, onClose, onImport }: ExportPanelProps) => 
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Button
-                onClick={exportAsPNG}
+                onClick={() => exportImage("png")}
                 className="bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80
                   text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700
                   rounded-xl p-4 flex items-center gap-3 transform transition-all duration-200
@@ -141,7 +142,7 @@ export const ExportPanel = ({ canvas, onClose, onImport }: ExportPanelProps) => 
               </Button>
 
               <Button
-                onClick={exportAsSVG}
+                onClick={() => exportImage("svg")}
                 className="bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80
                   text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700
                   rounded-xl p-4 flex items-center gap-3 transform transition-all duration-200
@@ -191,7 +192,7 @@ export const ExportPanel = ({ canvas, onClose, onImport }: ExportPanelProps) => 
                     Note on Export
                   </p>
                   <p className="text-sm text-yellow-700 dark:text-yellow-300/80">
-                    SVG and PNG exports maintain visual fidelity but cannot be re-imported. Use JSON format to save editable diagrams.
+                    PNG and SVG include all objects, even outside the current view. Choose JSON to keep editing later.
                   </p>
                 </div>
               </div>

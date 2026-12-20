@@ -1,7 +1,7 @@
 import type { Canvas } from "fabric";
 import { applyTheme, createObjects, readProject, type Project } from "./project.ts";
 
-export function boardHistory(canvas: Canvas, report: (message: string) => void) {
+export function boardHistory(canvas: Canvas, report: (message: string) => void, notify = () => {}) {
   const snapshot = () => JSON.stringify({ objects: canvas.toJSON().objects });
   const undo: string[] = [];
   const redo: string[] = [];
@@ -12,12 +12,14 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void) 
   let dark = canvas.backgroundColor === "#111827";
   let autosaveEnabled = true;
 
+  let status = "Local board";
   function save() {
     clearTimeout(timer);
     timer = undefined;
     if (!autosaveEnabled) return;
-    try { localStorage.setItem("canvasData", previous); }
-    catch { report("Autosave failed. Export JSON to keep your work."); }
+    try { localStorage.setItem("canvasData", previous); status = "Saved locally"; }
+    catch { status = "Save failed"; report("Autosave failed. Export JSON to keep your work."); }
+    notify();
   }
 
   function commit() {
@@ -36,7 +38,9 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void) 
     previous = current;
     redo.length = 0;
     clearTimeout(timer);
+    status = autosaveEnabled ? "Saving…" : "Unsaved";
     timer = setTimeout(save, 300);
+    notify();
   }
 
   // Batch synchronous events from multi-delete, clear and diagram placement.
@@ -70,6 +74,7 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void) 
       report("Could not open the saved board. A copy was preserved in browser storage under " + backup);
     } catch {
       autosaveEnabled = false;
+      status = "Unsaved";
       report("Autosave is disabled to protect existing data. Export JSON to keep your work.");
     }
   }
@@ -100,6 +105,9 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void) 
   ];
   window.addEventListener("pagehide", flush);
   return {
+    get status() { return status; },
+    get canUndo() { return undo.length > 0; },
+    get canRedo() { return redo.length > 0; },
     undo: () => travel(undo, redo),
     redo: () => travel(redo, undo),
     commit,

@@ -361,7 +361,7 @@ export const AIAssistant = ({ canvas, onClose }: AIAssistantProps) => {
 
   // Desktop view
   return (
-    <Card className="fixed right-4 bottom-4 w-96 h-[600px] p-6 shadow-2xl border border-primary/20 dark:border-primary/10 
+    <Card className="fixed z-40 right-4 bottom-4 w-96 h-[600px] max-h-[calc(100dvh-88px)] p-6 shadow-2xl border border-primary/20 dark:border-primary/10
       bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl backdrop-saturate-150 
       transition-all duration-300 animate-in slide-in-from-bottom
       hover:shadow-primary/5 dark:shadow-lg dark:shadow-primary/10
