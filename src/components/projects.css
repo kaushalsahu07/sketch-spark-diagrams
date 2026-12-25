@@ -115,3 +115,25 @@
   .transfer {padding:18px}
   .project-tabs button {font-size:12px;padding:6px}
 }
+.transfer.room-page {width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0;padding:clamp(14px,3vw,44px);font-size:14px;overflow:auto}
+.room-page header,.room-actions {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.room-page h1 {font-size:21px;font-weight:650;flex:1;overflow-wrap:anywhere}
+.room-page header {padding-bottom:20px;border-bottom:1px solid var(--line)}
+.room-grid {display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px;margin-top:24px}
+.room-actions b {margin-right:auto}
+.room-page .project-preview {height:clamp(240px,52vh,680px);max-height:none;margin:18px 0;border:1px solid var(--line)}
+.room-page p {color:var(--muted);margin:14px 0}
+.room-page aside {border:1px solid var(--line);padding:18px;border-radius:16px;align-self:start;overflow-wrap:anywhere}
+.room-page form {margin:16px 0;gap:8px}
+.room-page form textarea {font:inherit;min-height:80px}
+.room-page article {padding:14px 0;border-top:1px solid var(--line)}
+@media(max-width:800px){.room-grid{grid-template-columns:1fr}.room-page .project-preview{height:34vh}}
+.transfer.room-page.live-panel {width:min(94vw,520px);height:auto;max-height:90dvh;border-radius:18px;padding:24px}
+.live-panel aside {margin-top:12px}
+.editor .ed-live {color:#07845e;background:#d9f9ea;gap:5px}
+.peer-pointer {position:absolute;display:flex;align-items:flex-start;transform:translate(-3px,-3px)}
+.peer-pointer span {color:white;border-radius:6px;font:600 12px/18px system-ui;padding:3px 7px;white-space:nowrap;margin:18px 0 0 -5px}
+.shared-description {color:var(--muted);margin:-14px 0 20px}
+.shared-cover {position:relative}
+.room-role {position:absolute;top:10px;left:10px;background:var(--tint);color:var(--violet);border:1px solid var(--line);font-weight:650;font-size:12px;border-radius:20px;padding:3px 10px}
+@media(max-width:590px){.projects nav button {flex-shrink:0}}

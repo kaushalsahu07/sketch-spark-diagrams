@@ -2,8 +2,9 @@ import * as f from "fabric";
 import { toast } from "sonner";
 import { boardHistory, type BoardStore } from "./history";
 import { createObjects, readProject } from "./project";
-import { anchorPoint, attach, bounds, identify, MAX_BENDS, nearestAnchor, obstacles, protect, refreshConnections, routePath, type Link, type Route } from "./geometry";
+import { anchorPoint, attach, bounds, fit, identify, MAX_BENDS, nearestAnchor, obstacles, protect, refreshConnections, routePath, type Link, type Route } from "./geometry";
 import { round, Viewport } from "./viewport";
+import { freeCenter } from "./diagram";
 
 export const keys = { select: "v", hand: "h", draw: "p", rectangle: "r", circle: "c", diamond: "d",
   triangle: "3", pentagon: "5", hexagon: "6", star: "s", line: "l", arrow: "a", text: "t", eraser: "e" };
@@ -102,6 +103,7 @@ export class Editor {
     if (this.canvas.width <= 760) return bottom > this.canvas.height * .53 ? "ed-up" : "";
     return right > this.canvas.width - 285 && b.left * v.scale + v.transform[4] > 350 ? "ed-left" : "";
   }
+  get shapePreview() { return this.preview; }
   get connectingFrom() { return this.source; }
 
   sync = () => {
@@ -477,12 +479,26 @@ export class Editor {
     this.select(items.filter(o => !o.labelFor && (!o.connection || items.every(i => i.connection || i.labelFor))));
     this.finish();
   }
-  insert(data:string) {
+  insert(data:string,placement?:"center"|"right"|"below"|f.XY,replace:Item[]=[]) {
     const incoming=createObjects(readProject(JSON.parse(data)),this.dark);
+    if(!incoming.length || this.items.length-replace.length+incoming.length>3000) throw Error("This diagram would exceed the board limit.");
+    if(replace.some(o=>o.locked||!this.items.includes(o))) throw Error("Selection changed. Reopen the assistant.");
+    this.select([]);
     const area=bounds(incoming.map(item=>item.getBoundingRect()));
     const current=this.view.content;
-    const dx=this.items.length ? current.left+current.width+90-area.left : 0;
-    const dy=this.items.length ? current.top-area.top : 0;
+    let dx=this.items.length ? current.left+current.width+90-area.left : 0;
+    let dy=this.items.length ? current.top-area.top : 0;
+    if(placement){
+      const anchor=replace.length?bounds(replace.map(o=>o.getBoundingRect())):this.view.scene;
+      const preferred=typeof placement==="object"?{...placement}:
+        {x:anchor.left+anchor.width/2,y:anchor.top+anchor.height/2};
+      if(this.items.length && placement==="right") preferred.x=current.left+current.width+area.width/2+80;
+      if(this.items.length && placement==="below") preferred.y=current.top+current.height+area.height/2+80;
+      const removed=new Set(replace);
+      const center=freeCenter(preferred,area,this.items.filter(o=>!removed.has(o)).map(o=>o.getBoundingRect()));
+      dx=center.x-area.width/2-area.left;
+      dy=center.y-area.height/2-area.top;
+    }
     const ids=new Map(incoming.filter(o=>o.nodeId).map(o=>[o.nodeId,crypto.randomUUID()]));
     for(const obj of incoming) {
       if(obj.nodeId) obj.nodeId=ids.get(obj.nodeId);
@@ -495,13 +511,18 @@ export class Editor {
         point.id=ids.get(point.id);
         point.x+=dx; point.y+=dy;
       }
-      obj.left+=dx; obj.top+=dy;
+      obj.left+=dx; obj.top+=dy; obj.setCoords();
     }
-    this.select([]);
     this.started=true;
+    if(replace.length) this.canvas.remove(...replace);
     this.canvas.add(...incoming);
     this.finish();
-    this.view.fit();
+    if(placement){
+      const target={...area,left:area.left+dx,top:area.top+dy};
+      const {width,height}=this.canvas;
+      const {zoom,x,y}=fit(target,width,height,width<650?60:116);
+      this.canvas.setViewportTransform([zoom,0,0,zoom,x,y]);
+    }else this.view.fit();
   }
   duplicate() { if (this.copy()) this.paste(); }
   travel(redo = false) {

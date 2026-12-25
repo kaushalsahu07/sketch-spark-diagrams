@@ -26,7 +26,7 @@ export function safeBend(p:Point, boxes:Box[]) {
   // Walk out of overlapping shapes in each direction and choose the nearest exit.
   const exits = [new Point(p),new Point(p),new Point(p),new Point(p)];
   for (const [i,exit] of exits.entries()) {
-    let box: Box;
+    let box: Box | undefined;
     while ((box=boxes.find(b=>inside(exit,b)))) {
       if (i<2) exit.x=i===0?box.left:box.right;
       else exit.y=i===2?box.top:box.bottom;
@@ -40,7 +40,7 @@ export function compact(points:Point[]) {
   for (const p of points) {
     const a=result.at(-2), b=result.at(-1);
     if (b?.eq(p)) continue;
-    if (a && ((a.x===b.x && b.x===p.x && (b.y-a.y)*(p.y-b.y)>=0) ||
+    if (a && b && ((a.x===b.x && b.x===p.x && (b.y-a.y)*(p.y-b.y)>=0) ||
               (a.y===b.y && b.y===p.y && (b.x-a.x)*(p.x-b.x)>=0))) result.pop();
     result.push(p);
   }
@@ -85,10 +85,10 @@ export function detour(start:Point,end:Point,boxes:Box[]) {
   }
   enqueue(xs.indexOf(start.x),ys.indexOf(start.y),0);
   for(let i=0;queue.length && i<3000;i++) {
-    const step=queue.pop();
+    const step=queue.pop()!;
     if (step.point.eq(end)) {
       const path:Point[]=[];
-      for(let s=step;s;s=s.prev) path.push(s.point);
+      for(let s:Step|undefined=step;s;s=s.prev) path.push(s.point);
       return compact(path.reverse());
     }
     const {x,y}=step;
@@ -97,8 +97,8 @@ export function detour(start:Point,end:Point,boxes:Box[]) {
   }
   // Try the outer lanes if the search budget was exhausted.
   const lanes=[
-    ...[ys[0],ys.at(-1)].map(y=>[start,new Point(start.x,y),new Point(end.x,y),end]),
-    ...[xs[0],xs.at(-1)].map(x=>[start,new Point(x,start.y),new Point(x,end.y),end]),
+    ...[ys[0],ys[ys.length-1]].map(y=>[start,new Point(start.x,y),new Point(end.x,y),end]),
+    ...[xs[0],xs[xs.length-1]].map(x=>[start,new Point(x,start.y),new Point(x,end.y),end]),
   ];
   return lanes.find(path=>clear(path,boxes)) ?? [start,end];
 }

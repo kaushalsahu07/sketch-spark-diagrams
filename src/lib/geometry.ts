@@ -181,7 +181,8 @@ function leg(a:Point,b:Point,route:Route,horizontal:boolean,boxes:Box[],source?:
 
 export function routePath(link: Link, nodes: Map<string, FabricObject>, weight: number,
   shapes=obstacles([...nodes.values()])) {
-  const source = link.start.id && nodes.get(link.start.id), target = link.end.id && nodes.get(link.end.id);
+  const source = link.start.id ? nodes.get(link.start.id) : undefined;
+  const target = link.end.id ? nodes.get(link.end.id) : undefined;
   const a = source?.getCenterPoint() ?? link.start, b = target?.getCenterPoint() ?? link.end;
   const p = port(source, a, b, link.start.anchor), q = port(target, b, a, link.end.anchor);
   const horizontal = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
@@ -214,7 +215,7 @@ export function routePath(link: Link, nodes: Map<string, FabricObject>, weight: 
 }
 
 export function refreshConnections(items: FabricObject[]) {
-  const nodes = new Map(items.filter(o => o.nodeId).map(o => [o.nodeId, o]));
+  const nodes = new Map(items.filter(o => o.nodeId).map(o => [o.nodeId!, o]));
   const shapes = obstacles(items);
   const labels = new Map(items.filter(o => o.labelFor).map(o => [o.labelFor, o]));
   for (const obj of items) {

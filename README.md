@@ -36,11 +36,33 @@ flowchart LR
 
 Mermaid import supports a subset of graph and flowchart syntax with TD, TB, BT, LR and RL directions, labeled links, chains, and basic shapes. Use up to 150 nodes, 250 links and 30,000 characters. Sequence diagrams, subgraphs, styling directives and self-loops are unsupported. Use JSON to preserve exact layout and styling.
 
+## Shared rooms
+
+Choose Share and Start room to upload a working copy of up to 1 MB. Shared boards automatically remembers rooms created or joined in this browser. Open an older invitation once to add it. Share only the reviewer or editor link. Anyone holding a link has its permissions, including saving a local copy. Display names are self-reported.
+
+- Editors and owners enter a live canvas. Open the people button to copy invite links as owner, change your display name, comment or save a local copy. Reviewers see the live preview and can comment. The count includes all connected tabs. Rooms retain the last 100 comments.
+- Edits sync automatically. Concurrent changes to different objects merge and the last server update wins on the same object. Incoming edits wait until you finish a gesture or text edit. Wait for Live before closing. If saving fails, export JSON to preserve unsynced work.
+- Each room supports 32 connected tabs. Allow streaming POST responses on /api/rooms without proxy buffering and keep connections open between 12-second heartbeats.
+- Room links have no expiry. The owner can permanently delete a room, its comments and links. The original local board stays separate. Keep the owner URL private. Shared boards keeps your highest access level in IndexedDB on this browser profile. Removing a shortcut leaves the room intact. Clearing site data removes shortcuts. Keep a private copy of your link for other devices or recovery.
+- SQLite saves room data, permissions and the latest 100 comments in ~/.sketchspark/rooms.sqlite by default. Set ROOM_DATA_DIR to a private persistent directory outside the web root for deployments. Keep the same origin and directory across restarts, restrict filesystem access and use SQLite-aware backups. The database contains invitation credentials. Rooms created by the old memory-only server cannot be recovered after shutdown.
+- Use one Node process for each deployment so live events reach every connected participant. Editors see named selections and temporary previews during drawing, dragging, resizing and rotation. Only completed edits are stored. Previews are limited to 200 objects and approximately 75 KB, with larger edits synchronized on completion.
+- Loopback links only work on the same computer. For other devices use a shared HTTPS deployment with APP_ORIGIN configured. Restrict /api/rooms to trusted participants at the reverse proxy and apply per-user quotas. Static hosting without an API cannot create rooms.
+
 ## Optional AI setup
 
-Copy .env.example to .env if you have no .env file. Configure GEMINI_API_KEY for diagram generation and COHERE_API_KEY for chat. Restart the server after changing credentials. GEMINI_MODEL and COHERE_MODEL override the model names. The editor works without AI.
+In Ask AI, choose Simplify labels to review shorter wording for the selection, board or flowchart preview. Familiar phrases such as Application Programming Interface (API) and User Interface (UI) are handled locally. Unfamiliar labels are deduplicated and sent together to Gemini, up to 100 per request. Suggestions are reused in memory until reload. Uncheck any unwanted replacements before applying. Local suggestions work without a key.
 
-The browser sends the prompt, theme and counts of object types to /api/ai. The server calls the selected provider. Never put provider credentials in VITE_ or SKETCH_PUBLIC_ variables. Revoke and replace keys used in earlier public builds.
+Copy .env.example to .env if you have no .env file. Configure GEMINI_API_KEY and restart the server. GEMINI_MODEL optionally overrides the model name. The editor works without AI.
+
+Open Ask AI, choose Diagram or Flowchart and describe what to draw. Simple allows up to 7 nodes and Medium allows up to 14. Review the preview and choose Add to canvas. Center looks for open space near the visible center. Right, Below and manual placement also avoid existing objects.
+
+To edit one diagram, select a shape or arrow in it before opening Ask AI. The preview includes connected shapes, arrows and labels. Check the scope before submitting. Use Replace selection to rebuild that diagram or Add as copy to keep the original. Layout and styles are regenerated. Locked items, groups and freehand paths cannot be replaced. Auto-layout runs locally.
+
+Server instructions live in `server/prompt.tsx`. Gemini configuration and requests live in `server/ai.services.tsx`. Use the included npm scripts to load the server TypeScript modules.
+
+The browser sends prompts and theme to /api/ai. Generating from scratch sends no board content. Revising a flowchart sends the displayed code to Gemini. Never put provider credentials in VITE_ or SKETCH_PUBLIC_ variables. Revoke and replace keys used in earlier public builds.
+
+The server separates instructions from reference data, filters common prompt overrides and validates diagram output. Models have no tools or direct board access. Filters can miss attacks or reject legitimate wording. Review shared diagram labels before sending them and inspect previews before applying changes.
 
 ## Production
 

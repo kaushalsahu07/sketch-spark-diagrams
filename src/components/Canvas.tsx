@@ -11,6 +11,10 @@ import { identify, MAX_BENDS, obstacles, ports, routePath } from "@/lib/geometry
 import { Toolbar, Action, Navigation } from "./Toolbar";
 import { Properties } from "./Properties";
 import { AIAssistant } from "./AIAssistant";
+import { Share } from "./Room";
+import type { Session } from "@/lib/session";
+import { LiveActivity } from "./LiveActivity";
+import { Users } from "lucide-react";
 import { ExportPanel } from "./ExportPanel";
 import { Dialog, DialogTitle, DialogContent, DialogDescription } from "./ui/dialog";
 import "./editor.css";
@@ -103,8 +107,9 @@ function Overlay({ed}: {ed:Editor}) {
   </>;
 }
 
-type Panel = "ai" | "export" | "clear" | null;
-export function Canvas({board,library,home}: {board:Board;library:Library;home:()=>void}) {
+type Panel = "ai" | "export" | "clear" | "share" | "room" | null;
+export function Canvas({board,library,home,live,roomControls}: {board:Board;library:Library;home:()=>void;
+  live?:Session;roomControls?:(ed:Editor)=>React.ReactNode}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ed, setEditor] = useState<Editor>();
   const [, redraw] = useReducer(i => i + 1, 0);
@@ -117,7 +122,7 @@ export function Canvas({board,library,home}: {board:Board;library:Library;home:(
     const canvas = new f.Canvas(ref.current, { width:host.clientWidth, height:host.clientHeight, preserveObjectStacking:true,
       enablePointerEvents:true, selectionColor:"#7654ed16", selectionBorderColor:"#7354eb", targetFindTolerance:5 });
     let editor:Editor;
-    try { editor = new Editor(canvas, redraw,boardSession(library,board)); }
+    try { editor = new Editor(canvas, redraw,live?.store??boardSession(library,board)); }
     catch {
       void canvas.dispose();
       toast.error("Could not load this board. Restore an earlier version from My boards.");
@@ -132,7 +137,32 @@ export function Canvas({board,library,home}: {board:Board;library:Library;home:(
     });
     resize.observe(host);
     return () => {resize.disconnect(); editor.dispose();};
-  }, [board,library,home]);
+  }, [board,library,home,live]);
+  useEffect(()=>{
+    if(!live || !ed) return;
+    let down=false;
+    const press=()=>{down=true;};
+    const release=()=>{down=false;};
+    window.addEventListener("pointerdown",press,true);
+    window.addEventListener("pointerup",release,true);
+    window.addEventListener("pointercancel",release,true);
+    window.addEventListener("blur",release);
+    const warn=(e:BeforeUnloadEvent)=>{
+      if(ed.history.status!=="Live"){e.preventDefault();e.returnValue=true;}
+    };
+    window.addEventListener("beforeunload",warn);
+    const sync=setInterval(()=>{
+      if(!down && (!panel || panel==="room")) live.reconcile(ed);
+    },50);
+    return ()=>{
+      window.removeEventListener("beforeunload",warn);
+      clearInterval(sync);
+      window.removeEventListener("pointerdown",press,true);
+      window.removeEventListener("pointerup",release,true);
+      window.removeEventListener("pointercancel",release,true);
+      window.removeEventListener("blur",release);
+    };
+  },[ed,live,panel]);
   useEffect(() => { ed?.setTheme(theme==="dark"); },[ed,theme]);
   useEffect(() => {
     if (!ed) return;
@@ -149,6 +179,7 @@ export function Canvas({board,library,home}: {board:Board;library:Library;home:(
   }, [ed,panel]);
 
   function rename(value: string) {
+    if(live) return;
     const next = value.trim().slice(0,64) || "Untitled board";
     setName(next);
     if (next === savedName.current) return;
@@ -166,7 +197,7 @@ export function Canvas({board,library,home}: {board:Board;library:Library;home:(
   }
   const open = (value: Panel) => {
     ed.setTool("select");
-    if(value!=="export") ed.select([]);
+    if(value!=="export" && value!=="ai" && value!=="room") ed.select([]);
     setPanel(value);
   };
   const ai = () => open("ai");
@@ -175,8 +206,14 @@ export function Canvas({board,library,home}: {board:Board;library:Library;home:(
     <div className="ed-surface"><canvas ref={ref} aria-label="Drawing canvas"/></div>
     {ed && <>
       <Overlay ed={ed}/>
+      {live && <LiveActivity ed={ed} live={live}/>}
+      {panel==="room" && <Dialog open onOpenChange={close}><DialogContent className="transfer room-page live-panel">
+        <DialogTitle>Live collaboration</DialogTitle>
+        <DialogDescription>{live.error||"Everyone with an editor link can edit this board immediately."}</DialogDescription>
+        {roomControls(ed)}
+      </DialogContent></Dialog>}
       <header className="ed-header">
-        <Action label="My boards" icon={LayoutGrid} onClick={returnToBoards}/>
+        <Action label={live?"Shared boards":"My boards"} icon={LayoutGrid} onClick={returnToBoards}/>
         <div className="ed-brand">
           <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
             <rect width="32" height="32" rx="10" fill="#7150ec"/>
@@ -185,28 +222,32 @@ export function Canvas({board,library,home}: {board:Board;library:Library;home:(
           </svg><b>SketchSpark</b>
         </div>
         <i/>
-        <input className="ed-title" aria-label="Board name" value={name} maxLength={64} style={{width:Math.max(9,name.length+1)+"ch"}}
+        <input className="ed-title" readOnly={!!live} aria-label="Board name" value={name} maxLength={64} style={{width:Math.max(9,name.length+1)+"ch"}}
           onChange={e=>setName(e.target.value)} onBlur={()=>rename(name)}
           onKeyDown={e => {if(e.key==="Enter") e.currentTarget.blur();}}/>
-        <span className="ed-save" role="status">{ed.history.status==="Saved locally" && <Check size={13}/>}{ed.history.status}</span>
+        <span className="ed-save" role="status">{ed.history.status==="Saved locally" && <Check size={13}/>}{live?.error || ed.history.status}</span>
         <div className="ed-spacer"/>
         <Action label="Undo (Ctrl Z)" icon={Undo2} disabled={!ed.history.canUndo} onClick={() => ed.travel()}/>
         <Action label="Redo (Ctrl Shift Z)" icon={Redo2} disabled={!ed.history.canRedo} onClick={() => ed.travel(true)}/>
         <Action label="Clear board" className="ed-clear" icon={Trash2} disabled={!ed.items.length} onClick={()=>open("clear")}/>
         <i/>
         <Action label={ed.dark?"Light mode":"Dark mode"} icon={ed.dark?Sun:Moon} onClick={toggleTheme}/>
+        {live?<Action label="Room and comments" icon={Users} className="ed-live" onClick={()=>open("room")}>
+          <strong>{live.error?"!":live.state.online}</strong></Action>
+          :<Action label="Share board" icon={Users} onClick={()=>open("share")}><span>Share</span></Action>}
         <Action label="Export or import" icon={Download} className="ed-export" onClick={()=>open("export")}><span>Export</span></Action>
         <Action label="Ask AI" icon={Sparkles} className="ed-ai" onClick={ai}><span>Ask AI</span></Action>
       </header>
       <Toolbar ed={ed}/>
+      {panel==="share" && <Share ed={ed} name={name} close={close}/>}
       <Navigation ed={ed}/>
-      {!ed.started && !ed.items.length && !panel && <Welcome ed={ed} ai={ai}/>}
+      {!live && !ed.started && !ed.items.length && !panel && <Welcome ed={ed} ai={ai}/>}
       {!panel && ed.panel && <Properties ed={ed}/>}
       {!panel && <div className="ed-hint">{ed.linking ? "Drag between shapes to connect them" :
         ed.tool==="hand" ? "Drag to pan  ·  Scroll to zoom" : ed.tool==="text" ? "Click to add text" :
         ed.tool==="eraser" ? "Click an object to erase it" : ed.tool!=="select" ? "Drag to draw  ·  Esc to cancel" :
         ed.selected.length ? "Shift + click to select more" : "Hold Space to pan  ·  Scroll to zoom"}</div>}
-      {panel==="ai" && <AIAssistant canvas={ed.canvas} onClose={close}/>}
+      {panel==="ai" && <AIAssistant ed={ed} onClose={close}/>}
       {panel==="export" && <ExportPanel dark={ed.dark} name={name} canvas={ed.canvas} onClose={close}
         onImport={(data, title, mermaid) => {
           if (mermaid) ed.insert(data);

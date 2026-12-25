@@ -1,10 +1,17 @@
 import type { Canvas } from "fabric";
 import { applyTheme, createObjects, readProject, type Project } from "./project.ts";
 
-export type BoardStore = { initial:string; save:(data:string) => Promise<void> };
+import { identify } from "./geometry.ts";
+import { merge, type Change } from "./live.ts";
+
+export type BoardStore = { initial:string; live?:boolean; save:(data:string,before?:string) => Promise<void> };
 
 export function boardHistory(canvas: Canvas, report: (message: string) => void, notify = () => {}, store?: BoardStore) {
-  const snapshot = () => JSON.stringify({ objects: canvas.toJSON().objects });
+  const snapshot = () => {
+    if(store?.live) canvas.getObjects().forEach(identify);
+    return JSON.stringify({ objects: canvas.toJSON().objects });
+  };
+  let baseline:string;
   const undo: string[] = [];
   const redo: string[] = [];
   let previous = snapshot();
@@ -14,7 +21,8 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
   let dark = canvas.backgroundColor === "#111827";
   let autosaveEnabled = true;
 
-  let status = store ? "Saved locally" : "Local board";
+  const savedStatus = store?.live ? "Live" : "Saved locally";
+  let status = store ? savedStatus : "Local board";
   let writing = Promise.resolve(true);
   let sequence = 0;
   function save() {
@@ -24,8 +32,10 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
     if (store) {
       const token = ++sequence;
       status = "Saving…";
-      writing = store.save(previous).then(() => {
-        if (sequence === token && !timer) { status="Saved locally"; notify(); }
+      const before=baseline;
+      baseline=previous;
+      writing = store.save(previous,before).then(() => {
+        if (sequence === token && !timer) { status=savedStatus; notify(); }
         return true;
       }, error => {
         if (sequence === token) {
@@ -59,7 +69,7 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
     redo.length = 0;
     clearTimeout(timer);
     status = autosaveEnabled ? "Saving…" : "Unsaved";
-    timer = setTimeout(save, 300);
+    timer = setTimeout(save, store?.live ? 80 : 300);
     notify();
   }
 
@@ -85,7 +95,7 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
   try {
     saved = store ? store.initial : localStorage.getItem("canvasData");
     if (saved) replace(readProject(JSON.parse(saved)));
-    previous = snapshot();
+    baseline = previous = snapshot();
   } catch {
     if (store) throw Error("Unable to open this board.");
     try {
@@ -133,6 +143,18 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
     undo: () => travel(undo, redo),
     redo: () => travel(redo, undo),
     commit, flush,
+    retry(){ if(store?.live && status==="Save failed") save(); },
+    remote(change:Change) {
+      if (pending || timer || status!=="Live") return false;
+      const rebase=(value:string)=>JSON.stringify(merge(JSON.parse(value),change));
+      const selected=new Set(canvas.getActiveObjects().map(o=>o.nodeId));
+      replace(readProject(JSON.parse(rebase(previous))));
+      // Keep peer edits in every local undo and redo state.
+      for(const stack of [undo,redo]) stack.forEach((value,i)=>stack[i]=rebase(value));
+      baseline=previous=snapshot();
+      notify();
+      return selected;
+    },
     importProject(project: Project) {
       if (pending) commit();
       replace(project);
@@ -141,10 +163,11 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
     },
     setTheme(isDark: boolean) {
       if (pending) commit();
+      if(store?.live && timer) save();
       dark = isDark;
       canvas.backgroundColor = dark ? "#111827" : "#ffffff";
       canvas.getObjects().forEach(obj => applyTheme(obj, dark));
-      previous = snapshot();
+      baseline = previous = snapshot();
       canvas.requestRenderAll();
     },
     dispose() {

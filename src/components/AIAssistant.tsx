@@ -1,374 +1,221 @@
-import { useState, useRef, FormEvent, useEffect } from "react";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Card } from "@/components/ui/card";
-import { X, Send, Sparkles, MessageSquare, Wand2 } from "lucide-react";
-import { Canvas as FabricCanvas } from "fabric";
-import { toast } from "sonner";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { cn } from "@/lib/utils";
-import { readProject, type Project } from "@/lib/project";
-import { useTheme } from "@/contexts/theme";
-import { DiagramPreview } from "@/components/DiagramPreview";
-import { useIsMobile } from "@/hooks/use-mobile";
-import {
-  Drawer,
-  DrawerContent, DrawerTitle,
-} from "@/components/ui/drawer";
-import {
-  Dialog,
-  DialogContent, DialogTitle,
-} from "@/components/ui/dialog";
+import {useEffect,useRef,useState,type FormEvent} from "react";
+import {Sparkles,Send,LoaderCircle} from "lucide-react";
+import {FabricText} from "fabric";
+import type {Editor} from "@/lib/editor";
+import {connectedDiagram} from "@/lib/diagram";
+import {simplifyLabels} from "@/lib/labels";
+import {Dialog,DialogContent,DialogTitle,DialogDescription} from "./ui/dialog";
 
-interface AIAssistantProps {
-  canvas: FabricCanvas | null;
-  onClose: () => void;
+import {Preview} from "./Preview";
 
-}
+import {flowProject,toMermaid} from "@/lib/mermaid";
 
-interface Message {
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp: Date;
+import {useTheme} from "@/contexts/theme";
+import "./assistant.css";
 
-}
+type Props={ed:Editor;onClose:()=>void};
+type Placement="center"|"right"|"below"|"custom";
 
-interface AIContentProps {
-  onClose: () => void;
-  mode: 'generate' | 'chat';
-  setMode: (mode: 'generate' | 'chat') => void;
-  canvas: FabricCanvas | null;
-
-  isGenerating: boolean;
-  setIsGenerating: (isGenerating: boolean) => void;
-}
-
-const AIContent = ({
-  onClose,
-  mode,
-  setMode,
-  canvas,
-
-  isGenerating,
-  setIsGenerating,
-}: AIContentProps) => {
-  // Separate states for CHAT and GENERATE modes
-  const [generatePrompt, setGeneratePrompt] = useState("");
-  const [chatPrompt, setChatPrompt] = useState("");
-  const [generateMessages, setGenerateMessages] = useState<Message[]>([]);
-  const [chatMessages, setChatMessages] = useState<Message[]>([]);
-
-  // Pending diagram for preview
-  const [pendingDiagram, setPendingDiagram] = useState<Project | null>(null);
-  const { theme } = useTheme();
-
-  // Autofocus textarea ONLY after message is sent
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    // Only focus textarea AFTER a message is sent (i.e. when input is cleared)
-    if (!isGenerating && textareaRef.current) {
-      textareaRef.current.focus();
-    }
-  }, [isGenerating]);
-
-  const getCanvasDescription = () => {
-    if (!canvas) return "Empty canvas";
-    const objects = canvas.getObjects();
-    const objectTypes = objects.map(obj => obj.type);
-    const objectCounts = objectTypes.reduce((acc, type) => {
-      acc[type] = (acc[type] || 0) + 1;
-      return acc;
-    }, {} as Record<string, number>);
-    return `Canvas contains: ${Object.entries(objectCounts)
-      .map(([type, count]) => `${count} ${type}${count > 1 ? 's' : ''}`)
-      .join(', ')}`;
-  };
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const chat = mode === "chat";
-    const prompt = (chat ? chatPrompt : generatePrompt).trim();
-    if (!prompt || isGenerating) return;
-    const append = (role: Message["role"], content: string) => {
-      const update = chat ? setChatMessages : setGenerateMessages;
-      update(prev => [...prev, { role, content, timestamp: new Date() }]);
-    };
-    setIsGenerating(true);
-    append("user", prompt);
-    try {
-      const response = await fetch("/api/ai", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, prompt, theme, context: getCanvasDescription() }),
-        signal: AbortSignal.timeout(50000),
-      });
-      if (!response.ok) {
-        append("assistant", response.status === 429 ? "Please wait a minute before trying again."
-          : response.status === 503 ? "AI is not configured on this server."
-          : "AI service unavailable. Please try again.");
-        return;
+export function AIAssistant({ed,onClose}:Props){
+  const {canvas}=ed;
+  const [source]=useState(()=>{
+    const all=ed.items;
+    const items=connectedDiagram(all,ed.selected);
+    const scope=new Set(items);
+    const data=JSON.stringify({objects:items.length?canvas.toJSON().objects.filter((_,i)=>scope.has(all[i])):[]});
+    const count=items.filter(o=>!o.labelFor&&!o.connection).length;
+    try{
+      const {code,omitted}=toMermaid(JSON.parse(data).objects);
+      if(!omitted && !items.some(o=>o.locked) && count<=14) return {items,data,count,code};
+    }catch{ /* Unsupported selections can still be used for creating a new diagram. */ }
+    return {items,data,count,code:""};
+  });
+  const [editing,setEditing]=useState(!!source.code);
+  const [kind,setKind]=useState<"diagram"|"flowchart">("flowchart");
+  const [level,setLevel]=useState<"simple"|"medium">(source.count>7?"medium":"simple");
+  const [placement,setPlacement]=useState<Placement>("center");
+  const [placing,setPlacing]=useState(false);
+  const [prompt,setPrompt]=useState("");
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [flow,setFlow]=useState<{code:string;data:string}>();
+  const [confirm,setConfirm]=useState(false);
+  const [review,setReview]=useState<Awaited<ReturnType<typeof simplifyLabels>>>();
+  const [excluded,setExcluded]=useState(new Set<string>());
+  const [targets]=useState(()=>{
+    const locked=new Set(ed.items.filter(o=>o.locked&&o.nodeId).map(o=>o.nodeId));
+    return (source.items.length?source.items:ed.items)
+      .filter((o):o is FabricText=>o instanceof FabricText && !o.locked && !locked.has(o.labelFor));
+  });
+  const {theme}=useTheme();
+  const controller=useRef<AbortController>();
+  useEffect(()=>()=>controller.current?.abort(),[]);
+  const context=flow?.code??(editing?source.code:"");
+  const suggestions=context?["Add error handling","Show missing decisions"]:
+    kind==="diagram"?["Online store architecture","Team org chart","Library system"]:["User sign-up","Order delivery","Leave approval"];
+  function showFlow(code:string){
+    setFlow({code,data:flowProject(code)});
+    setError("");
+    setConfirm(false);
+  }
+  async function simplify(){
+    setBusy(true);setError("");setExcluded(new Set());setConfirm(false);
+    controller.current=new AbortController();
+    try{
+      const items:{text?:string}[]=flow?JSON.parse(flow.data).objects:targets;
+      const labels=items.flatMap(o=>o.text?[o.text]:[]);
+      setReview(await simplifyLabels(labels,async unknown=>{
+        const res=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({mode:"labels",labels:unknown}),
+          signal:AbortSignal.any([controller.current.signal,AbortSignal.timeout(50000)])});
+        if(!res.ok) throw Error(res.status===422?"AI label request blocked.":"AI unavailable. Local suggestions are still available.");
+        return JSON.parse((await res.json()).text).labels;
+      }));
+    }finally{setBusy(false);}
+  }
+  function applyLabels(){
+    const replacement=(text:string)=>excluded.has(text)?text:review.changes.get(text)??text;
+    if(flow){
+      const project=JSON.parse(flow.data);
+      for(const o of project.objects) if(o.text) o.text=replacement(o.text);
+      setFlow({...flow,data:JSON.stringify(project),code:toMermaid(project.objects).code});
+      setReview(undefined);
+    }else{
+      canvas.discardActiveObject();
+      for(const o of targets){
+        const text=replacement(o.text);
+        if(text!==o.text){o.set("text",text);o.setCoords();}
       }
-      const { text } = await response.json();
-      if (typeof text !== "string") throw Error();
-      if (chat) {
-        append("assistant", text);
-        setChatPrompt("");
-      } else {
-        const project = readProject(JSON.parse(text), true);
-        setPendingDiagram(project);
-        append("assistant", "Your diagram is ready to preview.");
-        setGeneratePrompt("");
-      }
-    } catch {
-      append("assistant", "Could not load a valid AI response. Please try again.");
-    } finally {
-      setIsGenerating(false);
+      ed.finish();
+      onClose();
     }
-  };
-
-  return (
-    <div className="relative z-10 h-full flex flex-col">
-      {/* Header */}
-      <div className="flex justify-between items-center mb-4 sm:mb-6 flex-shrink-0">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="relative">
-            <Sparkles className="h-4 w-4 sm:h-5 sm:w-5 text-primary animate-pulse" />
-            <div className="absolute inset-0 bg-primary/20 blur-xl rounded-full animate-pulse" />
-          </div>
-          <h3 className="text-base sm:text-lg font-semibold bg-gradient-to-r from-primary via-primary/80 to-primary/60 
-            bg-clip-text text-transparent tracking-tight">
-            AI Assistant
-          </h3>
+  }
+  const canSimplify=!!flow || targets.some(o=>o.text.trim());
+  const simplifyPrompt=canSimplify && /^(simplify|shorten) (the |my |all )?(diagram |flowchart )?labels[.!]?$/i.test(prompt.trim());
+  async function submit(e:FormEvent){
+    e.preventDefault();
+    if(!prompt.trim()||busy) return;
+    if(simplifyPrompt) return simplify();
+    if(context.length>16000) return;
+    setError("");
+    setConfirm(false);
+    setBusy(true);
+    controller.current=new AbortController();
+    try{
+      const res=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({mode:"generate",prompt:prompt.trim(),theme,context,kind,level}),
+        signal:AbortSignal.any([controller.current.signal,AbortSignal.timeout(50000)])});
+      if(!res.ok) throw Error(res.status===503?"Configure Gemini on the server to enable AI. Auto-layout works locally.":
+        res.status===429?"Please wait a minute before trying again.":res.status===422?"Request or response blocked. Check the prompt and diagram labels.":"Could not process this request. Try again.");
+      const {text}=await res.json();
+      const result=JSON.parse(text);
+      if(typeof result.code==="string"){
+        showFlow(result.code);
+        setPrompt("");
+      }else throw Error("Could not read this diagram. Try again.");
+    }catch(err){
+      setError(err instanceof SyntaxError?"Invalid response. Check the AI server.":err.message);
+    }finally{setBusy(false);}
+  }
+  useEffect(()=>{
+    if(!placing || !flow) return;
+    const unsubscribe=canvas.on("mouse:down",({scenePoint})=>{
+      try{ed.insert(flow.data,scenePoint);onClose();}
+      catch(err){setError(err.message);setPlacing(false);}
+    });
+    return ()=>{unsubscribe();};
+  },[canvas,ed,placing,flow,onClose]);
+  function place(replace=false){
+    if(!flow) return;
+    if(!replace && placement==="custom"){setPlacing(true);return;}
+    try{
+      ed.insert(flow.data,replace || placement==="custom"?"center":placement,replace?source.items:[]);
+      onClose();
+    }catch(err){setError(err.message);}
+  }
+  if(placing) return <div className="fixed z-40 top-20 left-1/2 -translate-x-1/2 flex items-center gap-3 rounded-xl bg-background text-foreground shadow-xl p-3 text-sm">
+    Click a blank spot on the canvas <button onClick={()=>setPlacing(false)}>Cancel</button>
+  </div>;
+  if(review) return <Dialog open onOpenChange={open=>{if(!open) setReview(undefined);}}>
+    <DialogContent className="transfer assistant">
+      <DialogTitle>Simplify labels</DialogTitle>
+      <DialogDescription>{review.unknown ? review.unknown+" unique labels needed AI help.":"Handled locally. No AI request needed."}
+        {review.skipped>0 && " Long or multiline labels were skipped."}</DialogDescription>
+      {review.warning && <p role="alert">{review.warning}</p>}
+      {!review.changes.size && <p>No label changes suggested.</p>}
+      {[...review.changes].map(([before,after])=><label key={before} className="ai-check break-words">
+        <input type="checkbox" className="shrink-0" checked={!excluded.has(before)} onChange={()=>{
+          const next=new Set(excluded);
+          if(!next.delete(before)) next.add(before);
+          setExcluded(next);
+        }}/>
+        <span className="min-w-0">{before} → <strong>{after}</strong></span>
+      </label>)}
+      <div className="flex gap-2">
+        <button className="project-btn" onClick={()=>setReview(undefined)}>Back</button>
+        <button className="project-btn primary flex-1" disabled={excluded.size===review.changes.size} onClick={applyLabels}>Apply changes</button>
+      </div>
+    </DialogContent>
+  </Dialog>;
+  return <Dialog open onOpenChange={open=>{if(!open) onClose();}}>
+    <DialogContent className="transfer assistant">
+      <DialogTitle className="flex items-center gap-3"><span className="ai-mark"><Sparkles size={19}/></span>
+        {flow?"Review diagram":"AI diagram builder"}</DialogTitle>
+      <DialogDescription className="sr-only">Create a diagram or edit a selected workflow.</DialogDescription>
+      {!flow && <>
+        {source.code?<div className="ai-choice">
+          <button aria-pressed={!editing} disabled={busy} onClick={()=>{setEditing(false);setPrompt("");setError("");}}>Create new</button>
+          <button aria-pressed={editing} disabled={busy} onClick={()=>{setEditing(true);setPrompt("");setError("");}}>Edit selection</button>
+        </div>:<small>{source.items.length?"Choose an unlocked diagram with up to 14 connected shapes to edit. Groups and freehand drawings are unsupported.":"To edit a diagram, select a shape on the canvas before opening Ask AI."}</small>}
+        {editing && <div className="ai-source"><Preview data={source.data}/><div>
+          <strong>{source.count} selected {source.count===1?"shape":"shapes"}</strong>
+          <p>Includes connected steps and labels. Other diagrams stay unchanged.</p>
+        </div></div>}
+        <div className="ai-options">
+          <label>Type<select disabled={busy} value={kind} onChange={e=>setKind(e.target.value as typeof kind)}>
+            <option value="flowchart">Flowchart</option><option value="diagram">Diagram</option></select></label>
+          <label>Detail<select disabled={busy} value={level} onChange={e=>setLevel(e.target.value as typeof level)}>
+            <option value="simple" disabled={editing && source.count>7}>Simple · up to 7</option>
+            <option value="medium">Medium · up to 14</option></select></label>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Close AI assistant"
-          onClick={onClose}
-          className="h-6 w-6 sm:h-7 sm:w-7 rounded-full text-muted-foreground 
-            hover:text-primary hover:bg-primary/10 hover:scale-105
-            transition-all duration-200"
-        >
-          <X className="h-3 w-3 sm:h-4 sm:w-4" />
-        </Button>
-      </div>
-
-      {/* Mode Toggle */}
-      <div className="flex gap-1 sm:gap-2 mb-3 sm:mb-4 p-1 bg-muted/30 rounded-lg flex-shrink-0">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setMode('generate')}
-          className={cn(
-            "flex-1 gap-1 sm:gap-2 rounded-md transition-all text-xs sm:text-sm h-8 sm:h-9",
-            mode === 'generate' && "bg-background shadow-sm"
-          )}
-        >
-          <Wand2 className="h-3 w-3 sm:h-4 sm:w-4" />
-          Generate
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setMode('chat')}
-          className={cn(
-            "flex-1 gap-1 sm:gap-2 rounded-md transition-all text-xs sm:text-sm h-8 sm:h-9",
-            mode === 'chat' && "bg-background shadow-sm"
-          )}
-        >
-          <MessageSquare className="h-3 w-3 sm:h-4 sm:w-4" />
-          Chat
-        </Button>
-      </div>
-
-      {/* Mode specific: messages and inputs */}
-      {mode === 'chat' && chatMessages.length > 0 && (
-        <ScrollArea className="flex-1 mb-3 sm:mb-4 pr-2 sm:pr-4 min-h-0">
-          <div className="space-y-3 sm:space-y-4">
-            {chatMessages.map((message, index) => (
-              <div
-                key={index}
-                className={cn(
-                  "flex flex-col max-w-[85%] rounded-lg p-2 sm:p-3",
-                  message.role === 'user'
-                    ? "ml-auto bg-primary text-primary-foreground"
-                    : "bg-muted/50 text-foreground"
-                )}
-              >
-                <div className="text-xs sm:text-sm whitespace-pre-wrap">{message.content}</div>
-
-                <span className="text-[9px] sm:text-[10px] opacity-70 mt-1">
-                  {message.timestamp.toLocaleTimeString()}
-                </span>
-              </div>
-            ))}
-          </div>
-        </ScrollArea>
-      )}
-      {mode === 'generate' && generateMessages.length > 0 && (
-        <ScrollArea className="flex-1 mb-3 sm:mb-4 pr-2 sm:pr-4 min-h-0">
-          <div className="space-y-3 sm:space-y-4">
-            {generateMessages.map((message, index) => (
-              <div
-                key={index}
-                className={cn(
-                  "flex flex-col max-w-[85%] rounded-lg p-2 sm:p-3",
-                  message.role === 'user'
-                    ? "ml-auto bg-primary text-primary-foreground"
-                    : "bg-muted/50 text-foreground"
-                )}
-              >
-                <div className="text-xs sm:text-sm whitespace-pre-wrap">{message.content}</div>
-
-                <span className="text-[9px] sm:text-[10px] opacity-70 mt-1">
-                  {message.timestamp.toLocaleTimeString()}
-                </span>
-              </div>
-            ))}
-          </div>
-        </ScrollArea>
-      )}
-
-      {/* Input form per mode */}
-      {(mode === 'generate' || mode === 'chat') && (
-        <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4 flex-shrink-0">
-          <div className="relative group">
-            <Textarea
-              ref={textareaRef}
-              maxLength={6000}
-              disabled={isGenerating}
-              placeholder={mode === 'generate'
-                ? "Describe the diagram you want to create..."
-                : "Ask me anything! I can help with your canvas..."}
-              value={mode === 'generate' ? generatePrompt : chatPrompt}
-              onChange={(e) => mode === 'generate' ? setGeneratePrompt(e.target.value) : setChatPrompt(e.target.value)}
-              className={cn(
-                "px-3 sm:px-4 py-2 sm:py-3 bg-background/50 dark:bg-gray-800/50 border-primary/20 dark:border-primary/10",
-                "rounded-xl resize-none transition-all duration-200",
-                "placeholder:text-muted-foreground/60 focus:ring-2 focus:ring-primary/20",
-                "focus:border-primary/30 dark:focus:border-primary/20 text-xs sm:text-sm leading-relaxed",
-                "group-hover:bg-background/70 dark:group-hover:bg-gray-800/70",
-                mode === 'chat' ? 'min-h-[60px] sm:min-h-[80px]' : 'min-h-[80px] sm:min-h-[120px]'
-              )}
-            />
-            <div className="absolute inset-0 -z-10 bg-gradient-to-b from-primary/5 to-transparent 
-              dark:from-primary/10 rounded-xl blur-sm opacity-0 group-hover:opacity-100 transition-opacity" />
-          </div>
-
-          <Button
-            type="submit"
-            disabled={isGenerating || !(mode === 'generate' ? generatePrompt.trim() : chatPrompt.trim())}
-            className={`w-full h-9 sm:h-11 transition-all duration-300 transform rounded-xl text-xs sm:text-sm
-              ${isGenerating
-                ? 'bg-primary/80 cursor-wait'
-                : 'bg-gradient-to-r from-primary via-primary/90 to-primary/80 hover:scale-[1.02]'
-              } text-primary-foreground shadow-lg shadow-primary/20 hover:shadow-primary/30
-              disabled:opacity-60 disabled:hover:scale-100 disabled:cursor-not-allowed`}
-          >
-            {isGenerating ? (
-              <div className="flex items-center gap-2 sm:gap-3">
-                <div className="w-3 h-3 sm:w-5 sm:h-5 relative">
-                  <div className="absolute inset-0 border-2 border-primary-foreground/30 border-t-primary-foreground 
-                    rounded-full animate-spin" />
-                  <div className="absolute inset-1 border border-primary-foreground/20 rounded-full animate-ping" />
-                </div>
-                <span className="animate-pulse">
-                  {mode === 'generate' ? 'Generating...' : 'Thinking...'}
-                </span>
-              </div>
-            ) : (
-              <div className="flex items-center justify-center gap-1 sm:gap-2 group">
-                <Send className="h-3 w-3 sm:h-4 sm:w-4 transition-transform duration-300 group-hover:translate-x-1" />
-                <span>{mode === 'generate' ? 'Generate Diagram' : 'Send Message'}</span>
-              </div>
-            )}
-          </Button>
-        </form>
-      )}
-
-      {isGenerating && (
-        <p className="mt-2 sm:mt-4 text-[10px] sm:text-xs text-center text-muted-foreground/80 animate-pulse">
-          {mode === 'generate'
-            ? 'Creating your visualization with AI magic ✨'
-            : 'Analyzing your canvas and crafting a response...'}
-        </p>
-      )}
-
-      {/* Diagram Preview Modal */}
-      {pendingDiagram && (
-        <DiagramPreview
-          diagramJson={pendingDiagram}
-          canvas={canvas}
-          onAccept={() => setPendingDiagram(null)}
-          onReject={() => {
-            setPendingDiagram(null);
-            toast.info('Diagram rejected. Try a different prompt!');
-          }}
-        />
-      )}
-    </div>
-  );
-};
-
-
-export const AIAssistant = ({ canvas, onClose }: AIAssistantProps) => {
-  // Separate states for CHAT and GENERATE modes
-  const [mode, setMode] = useState<'generate' | 'chat'>('generate');
-  const [isGenerating, setIsGenerating] = useState(false);
-
-  const contentProps: AIContentProps = {
-    onClose,
-    mode,
-    setMode,
-    canvas,
-
-    isGenerating,
-    setIsGenerating,
-  };
-
-  // Mobile view using Drawer
-  const isMobile = useIsMobile();
-  if (isMobile) {
-    return (
-      <Drawer open={true} onOpenChange={onClose}>
-        <DrawerContent className="h-[85vh] max-h-[85vh]">
-          <DrawerTitle className="sr-only">AI Assistant</DrawerTitle>
-          <div className="p-4 h-full overflow-hidden">
-            {/* Background gradient effect */}
-            <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent dark:from-primary/10" />
-            <AIContent {...contentProps} />
-          </div>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
-
-  // Desktop/Tablet view using Dialog for tablets and Card for desktop
-  const isTablet = window.innerWidth >= 768 && window.innerWidth < 1024;
-  if (isTablet) {
-    return (
-      <Dialog open={true} onOpenChange={onClose}>
-        <DialogContent className="sm:max-w-[500px] md:max-w-[600px] max-h-[80vh] p-4 sm:p-6">
-          <DialogTitle className="sr-only">AI Assistant</DialogTitle>
-          {/* Background gradient effect */}
-          <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent dark:from-primary/10 rounded-lg" />
-          <AIContent {...contentProps} />
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
-  // Desktop view
-  return (
-    <Card className="fixed z-40 right-4 bottom-4 w-96 h-[600px] max-h-[calc(100dvh-88px)] p-6 shadow-2xl border border-primary/20 dark:border-primary/10
-      bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl backdrop-saturate-150 
-      transition-all duration-300 animate-in slide-in-from-bottom
-      hover:shadow-primary/5 dark:shadow-lg dark:shadow-primary/10
-      rounded-xl overflow-hidden">
-      {/* Background gradient effect */}
-      <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent dark:from-primary/10" />
-      <AIContent {...contentProps} />
-    </Card>
-  );
-};
+      </>}
+      {flow && <>
+        <Preview data={flow.data}/>
+        {!editing && <label>Placement<select value={placement} onChange={e=>setPlacement(e.target.value as Placement)}>
+          <option value="center">Center · find blank space</option><option value="right">Right of existing work</option>
+          <option value="below">Below existing work</option><option value="custom">Choose on canvas</option>
+        </select></label>}
+        <div className="flex flex-wrap gap-2">
+          {editing && <button className="project-btn primary" disabled={busy} onClick={()=>confirm?place(true):setConfirm(true)}>
+            {confirm?"Confirm replacement":"Replace selection"}</button>}
+          <button className={"project-btn"+(editing?"":" primary")} disabled={busy} onClick={()=>place()}>
+            {editing?"Add as copy":"Add to canvas"}</button>
+          <button className="project-btn" disabled={busy} onClick={()=>{setFlow(undefined);setConfirm(false);setError("");}}>Start over</button>
+        </div>
+      </>}
+      <form onSubmit={submit}>
+        <label htmlFor="ai-request">{flow?"Refine this preview":editing?"What should change?":"What do you want to draw?"}</label>
+        <textarea id="ai-request" disabled={busy} value={prompt} maxLength={6000}
+          placeholder={context?"Add a retry step after a failed payment…":kind==="diagram"?"Show how a shopping app connects to its database…":"Show how a customer places an order…"}
+          onChange={e=>{setPrompt(e.target.value);setConfirm(false);}} onKeyDown={e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)) e.currentTarget.form?.requestSubmit();}}/>
+        {!flow && <div className="ai-suggestions">{suggestions.map(item=>
+          <button key={item} type="button" disabled={busy} onClick={()=>setPrompt(item)}>{item}</button>)}</div>}
+        {context && <details><summary>What Gemini will see</summary><pre className="whitespace-pre-wrap break-all text-xs">{context}</pre></details>}
+        {context.length>16000 && <p role="alert">Select a smaller diagram.</p>}
+        {error && <p role="alert">{error}</p>}
+        <div className="flex gap-2 flex-wrap">
+          <button type="submit" className="project-btn primary flex-1" disabled={busy||!prompt.trim()||(!simplifyPrompt&&context.length>16000)}>
+            {busy?<LoaderCircle className="animate-spin"/>:<Send/>}{busy?"Working…":simplifyPrompt?"Review labels":flow?"Update preview":editing?"Preview changes":"Generate "+kind}
+          </button>
+          {!flow && editing && <button type="button" className="project-btn" disabled={busy} onClick={()=>{
+            try{showFlow(source.code);}catch(err){setError(err.message);}
+          }}>Auto-layout</button>}
+        </div>
+        {canSimplify && <details><summary>Label tools</summary>
+          <p className="my-2">Check {flow?"this preview":source.items.length?"the selection":"board labels"} locally. Only unfamiliar labels go to Gemini.</p>
+          <button type="button" className="project-btn" disabled={busy} onClick={simplify}>Simplify labels</button>
+        </details>}
+      </form>
+    </DialogContent>
+  </Dialog>;
+}

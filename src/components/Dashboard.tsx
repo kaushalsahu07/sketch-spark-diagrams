@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Clock3, Copy, Files, History, LayoutGrid, LayoutTemplate, Moon, MoreHorizontal,
   Pencil, Plus, RotateCcw, Search, Star, Sun, Trash2, Upload, HardDrive, FolderOpen } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { SharedBoards } from "./SharedBoards";
+import { Users } from "lucide-react";
 import { toast } from "sonner";
 import { templates } from "@/lib/templates";
 import { empty, type Board, type Library, type Version } from "@/lib/library";
@@ -10,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Preview } from "./Preview";
 import { ExportPanel } from "./ExportPanel";
 
-const pages = { "My boards":LayoutGrid, Starred:Star, Templates:LayoutTemplate, Trash:Trash2 };
+const pages = { "My boards":LayoutGrid, "Shared boards":Users, Starred:Star, Templates:LayoutTemplate, Trash:Trash2 };
 type Page = keyof typeof pages;
 const categories = ["All", ...new Set(templates.map(t=>t.category))];
 const date=(time:number)=>new Date(time).toLocaleString(undefined,{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
@@ -42,7 +45,11 @@ function Versions({library,board,close,refresh}:{library:Library;board:Board;clo
 
 export function Dashboard({library,open}:{library:Library;open:(id:string)=>void}) {
   const [boards,setBoards]=useState<Board[]>([]);
-  const [page,setPage]=useState<Page>("My boards");
+  const {hash}=useLocation();
+  const navigate=useNavigate();
+  const [localPage,setPage]=useState<Page>("My boards");
+  const shared=hash==="#shared";
+  const page=shared?"Shared boards":localPage;
   const [query,setQuery]=useState("");
   const [category,setCategory]=useState("All");
   const [sort,setSort]=useState("recent");
@@ -57,7 +64,11 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
     window.addEventListener("focus",refresh);
     return ()=>window.removeEventListener("focus",refresh);
   },[refresh]);
-  const go=(p:Page)=>{setPage(p);setQuery("");setCategory("All");};
+  const go=(p:Page)=>{
+    if(p==="Shared boards") navigate("#shared");
+    else {if(shared) navigate("/");setPage(p);}
+    setQuery("");setCategory("All");
+  };
   async function create(name:string,data=empty,duplicate=false) {
     if (pending) return;
     setPending(true);
@@ -100,7 +111,7 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
         const Icon=pages[p];
         return <button key={p} aria-current={page===p?"page":undefined} onClick={()=>go(p)}><Icon/>{p}</button>;
       })}</nav>
-      <div className="storage-note"><HardDrive/><div><strong>Local workspace</strong><p>Boards stay in this browser. Export JSON for a backup.</p></div></div>
+      <div className="storage-note"><HardDrive/><div><strong>Local workspace</strong><p>Boards save here. Open a board to start a live room.</p></div></div>
     </aside>
     <section className="workspace">
       <header>
@@ -122,7 +133,8 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
           </button>)}
         </div>}
         {gallery && !designs.length && <p>No templates match your search.</p>}
-        {!gallery && <>
+        {shared && <SharedBoards library={library} query={query}/>}
+        {!gallery && !shared && <>
           <div className="project-section">
             <h2>{query.trim()?"Search results":page==="My boards"?"Recent boards":page==="Trash"?"Deleted boards":"Starred boards"} <span>{visible.length}</span></h2>
             <select aria-label="Sort boards" value={sort} onChange={e=>setSort(e.target.value)}>

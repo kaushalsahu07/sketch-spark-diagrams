@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Canvas } from "@/components/Canvas";
 import { Dashboard } from "@/components/Dashboard";
+import { Room } from "@/components/Room";
 import { openLibrary, recoverDraft, type Library, type Board } from "@/lib/library";
 import "@/components/projects.css";
 
@@ -27,6 +28,7 @@ export default function Index() {
   const {hash}=useLocation();
   const navigate=useNavigate();
   const id=hash.startsWith("#board/")?hash.slice(7):"";
+  const shared=useCallback(()=>navigate("/#shared"),[navigate]);
   const home=useCallback(()=>navigate("/"),[navigate]);
   useEffect(()=>{
     let active=true;
@@ -46,6 +48,7 @@ export default function Index() {
   },[library,id,home]);
   if(failed) return <main className="p-12">Browser storage is unavailable. Enable IndexedDB and reload to access your boards.</main>;
   if (!library || id && board?.id!==id) return <main className="p-12">Opening workspace…</main>;
+  if (hash.startsWith("#room/")) return <Room key={hash} path={hash.slice(6)} library={library} home={shared}/>;
   if (id) return <Canvas key={board.id} board={board} library={library} home={home}/>;
   return <Dashboard library={library} open={key=>navigate("#board/"+key)}/>;
 }

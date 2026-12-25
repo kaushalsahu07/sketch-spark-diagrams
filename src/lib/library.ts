@@ -6,11 +6,17 @@ export type Board = {
   id: string; name: string; data: string; modified: number;
   starred: boolean; trashed: boolean; revision: number;
 };
+export type SharedBoard = {
+  id:string; token:string; name:string; role:"owner"|"editor"|"reviewer"; opened:number;
+};
+type RoomKey = `room:${string}`;
+const access = {reviewer:0,editor:1,owner:2};
+
 export type Version = Pick<Board, "id" | "modified" | "data" | "revision">;
 interface LibraryDB extends DBSchema {
   boards: { key: string; value: Board };
   versions: { key: [string, number]; value: Version; indexes: { byBoard: string } };
-  metadata: { key: string; value: boolean };
+  metadata: { key: "migrated" | RoomKey; value: boolean | SharedBoard };
 }
 
 function record(name: string, data: string): Board {
@@ -43,6 +49,27 @@ export class Library {
       if (prior) await tx.objectStore("boards").add(prior);
       await tx.objectStore("metadata").put(true,"migrated");
     }
+    await tx.done;
+  }
+
+  // Use a separate key range so room credentials never enter local drawings or exports.
+  async sharedBoards() {
+    const rows=await this.db.getAll("metadata",IDBKeyRange.bound("room:","room;",false,true));
+    return rows.filter((row):row is SharedBoard=>typeof row==="object");
+  }
+  async rememberRoom(room:Omit<SharedBoard,"opened">) {
+    const key:RoomKey=`room:${room.id}`;
+    const tx=this.db.transaction("metadata","readwrite");
+    const existing=await tx.store.get(key);
+    const best=typeof existing==="object" && access[existing.role]>access[room.role] ? existing : room;
+    await tx.store.put({...best,opened:Date.now()},key);
+    await tx.done;
+  }
+  async forgetRoom(id:string,token:string) {
+    const key:RoomKey=`room:${id}`;
+    const tx=this.db.transaction("metadata","readwrite");
+    const current=await tx.store.get(key);
+    if(typeof current==="object" && current.token===token) await tx.store.delete(key);
     await tx.done;
   }
 

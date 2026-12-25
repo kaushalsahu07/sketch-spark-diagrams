@@ -49,7 +49,8 @@ function readShape(value: unknown, generated: boolean, child = false): Shape {
       check(type === "path" && !child && typeof raw.connection === "object");
       const link = raw.connection as Record<string, unknown>;
       check(["straight", "elbow", "curve"].includes(String(link.route)) && typeof link.route === "string");
-      options.connection = { start: endpoint(link.start), end: endpoint(link.end), route: link.route, arrow: link.arrow === true };
+      const connection = { start: endpoint(link.start), end: endpoint(link.end), route: link.route, arrow: link.arrow === true };
+      options.connection = connection;
       // Older projects recorded just one optional bend.
       const points=link.bends===undefined && link.bend!==undefined ? [link.bend] : link.bends;
       if (points!==undefined) {
@@ -58,7 +59,7 @@ function readShape(value: unknown, generated: boolean, child = false): Shape {
           check(bend && number(bend.x) && number(bend.y));
           return {x:bend.x,y:bend.y};
         });
-        Object.assign(options.connection,{bends});
+        Object.assign(connection,{bends});
       }
     }
     if (Array.isArray(raw.strokeDashArray) && raw.strokeDashArray.length === 2 &&

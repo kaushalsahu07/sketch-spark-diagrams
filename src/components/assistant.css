@@ -1,0 +1,28 @@
+.transfer.assistant {display:flex;flex-direction:column;gap:18px;width:min(540px,calc(100vw - 24px));max-height:calc(100dvh - 32px);padding:24px;overflow:auto;overscroll-behavior:contain;background:var(--surface);border-radius:20px}
+.assistant>* {flex-shrink:0;min-width:0}
+.assistant h2 {padding-right:24px}
+.ai-mark {display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--tint);color:var(--violet)}
+.assistant form {display:flex;flex-direction:column;gap:12px}
+.assistant h3 {font-size:16px;font-weight:600}
+.ai-suggestions {display:flex;flex-wrap:wrap;gap:6px}
+.ai-suggestions button {font-size:12px;border-radius:8px;padding:7px 9px;background:var(--tint);color:var(--violet)}
+.assistant textarea {font:inherit;line-height:1.5;min-height:108px;max-height:32dvh;margin:0;padding:12px;resize:vertical}
+.assistant textarea:focus {outline:2px solid var(--violet);outline-offset:1px}
+.assistant .ai-check {display:flex;align-items:center;gap:9px}
+.assistant .ai-check input[type=checkbox] {width:16px;height:16px;margin:0;accent-color:#6b4ae5}
+.assistant .project-btn {display:flex;min-height:40px}
+.ai-options,.ai-choice {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ai-options label {min-width:0}
+.ai-options select {font-size:13px}
+.ai-choice {background:var(--tile);border-radius:12px;padding:4px;gap:4px}
+.ai-choice button {padding:9px 4px;font-weight:600;font-size:13px;border-radius:9px;color:var(--muted)}
+.ai-choice [aria-pressed=true] {color:var(--violet);background:var(--surface);box-shadow:0 1px 5px #28155522}
+.ai-source {display:grid;grid-template-columns:34% 1fr;align-items:center;gap:14px;font-size:13px}
+.ai-source p {color:var(--muted);margin-top:4px}
+.assistant .ai-source .project-preview {height:86px;border:1px solid var(--line)}
+.assistant summary {color:var(--violet);font-weight:600}
+.assistant pre {max-height:130px;overflow:auto;padding:10px;background:var(--tile)}
+@media(max-width:480px){
+  .transfer.assistant {padding:16px;gap:14px}
+  .ai-options label select {padding:9px 4px;font-size:12px}
+}

@@ -1,14 +1,16 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createAI } from './ai.mjs';
+import { createRooms } from './rooms.mjs';
 
 try { process.loadEnvFile(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 const ai = createAI(process.env);
+const rooms = createRooms(process.env);
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', ico: 'image/x-icon', txt: 'text/plain' };
 createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
-  ai(req, res, async () => {
+  rooms(req, res, () => ai(req, res, async () => {
     const path = req.url.split('?')[0];
     const name = path === '/' ? 'index.html' : path.slice(1);
     const type = types[name.split('.').pop()];
@@ -21,5 +23,5 @@ createServer((req, res) => {
       } catch { /* missing asset */ }
     }
     res.writeHead(404).end();
-  });
+  }));
 }).listen(Number(process.env.PORT || 8080), '127.0.0.1', () => console.log('SketchSpark listening on loopback'));

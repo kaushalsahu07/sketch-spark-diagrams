@@ -117,7 +117,7 @@ export function toMermaid(objects:Raw[]) {
     const id="N"+(i+1);
     if (o.nodeId) ids.set(o.nodeId,id);
     const kind:Shape = /^circle$/i.test(o.type)?"circle":o.points?.length===4?"diamond":
-      o.rx>0 ? (o.rx>=o.height/2?"pill":"round"):"box";
+      o.rx && o.rx>0 ? (o.height && o.rx>=o.height/2?"pill":"round"):"box";
     const [a,b]=delimiters[kind];
     const label=labels.get(o.nodeId) || o.text || o.type;
     return '  '+id+a+'"'+encode(label)+'"'+b;
@@ -127,9 +127,9 @@ export function toMermaid(objects:Raw[]) {
   for (const o of objects) {
     const edge=o.connection;
     if (!edge) continue;
-    const a=ids.get(edge.start.id),b=ids.get(edge.end.id);
-    if (!a || !b) { omitted++; continue; }
+    const a=edge.start.id && ids.get(edge.start.id),b=edge.end.id && ids.get(edge.end.id);
     const p=center.get(edge.start.id), q=center.get(edge.end.id);
+    if (!a || !b || !p || !q) { omitted++; continue; }
     dx+=q.x-p.x; dy+=q.y-p.y;
     const label=labels.get(o.nodeId);
     const arrow=edge.arrow?(o.strokeDashArray?"-.->":"-->"):"---";

@@ -121,3 +121,26 @@ test("PDF embeds the diagram on one A4 page with the board title", async () => {
   assert.equal(doc.getPage(0).getWidth(),PageSizes.A4[0]);
   assert.equal(doc.getPage(0).node.Resources().lookup(PDFName.of("XObject")).keys().length,1);
 });
+test("shared shortcuts survive reopening, keep the strongest role and stay separate from local boards",async()=>{
+  const key=crypto.randomUUID();
+  const first=await openLibrary(key);
+  const room={name:"Planning",id:"abc",token:"read",role:"reviewer"};
+  await first.rememberRoom(room);
+  await first.rememberRoom({...room,token:"edit",role:"editor"});
+  await first.rememberRoom({...room,token:"own",role:"owner"});
+  await first.rememberRoom(room);
+  await first.rememberRoom({...room,id:"def"});
+  first.db.close();
+  const next=await openLibrary(key);
+  try{
+    const rows=await next.sharedBoards();
+    assert.equal(rows.length,2);
+    assert.equal(rows.find(r=>r.id==="abc").token,"own");
+    assert.equal(rows.find(r=>r.id==="def").role,"reviewer");
+    assert.equal((await next.list()).length,0);
+    await next.forgetRoom("abc","read");
+    assert.equal((await next.sharedBoards()).length,2);
+    await next.forgetRoom("abc","own");
+    assert.equal((await next.sharedBoards()).length,1);
+  }finally{next.db.close();}
+});
