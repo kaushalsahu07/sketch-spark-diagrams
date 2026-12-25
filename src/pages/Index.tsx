@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Canvas } from "@/components/Canvas";
-import { Dashboard } from "@/components/Dashboard";
-import { Room } from "@/components/Room";
-import { openLibrary, recoverDraft, type Library, type Board } from "@/lib/library";
-import "@/components/projects.css";
+import { Canvas } from "@/features/editor/components/Canvas";
+import { Dashboard } from "@/features/dashboard/components/Dashboard";
+import { Room } from "@/features/rooms/components/Room";
+import { recoverDraft } from "@/storage/board-session";
+import { openLibrary, type Library, type Board } from "@/storage/library";
+import "@/features/dashboard/projects.css";
 
 async function loadLibrary() {
   const library=await openLibrary();

@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Rect, Path, Group, Circle, Point, Polygon } from "fabric";
-import { createObjects, readProject, applyTheme } from "../src/lib/project.ts";
-import { anchorPoint, attach, bounds, fit, guide, identify, refreshConnections, routePath } from "../src/lib/geometry.ts";
-import { Viewport } from "../src/lib/viewport.ts";
-import { crosses, detour, safeBend } from "../src/lib/routing.ts";
+import { readProject } from "../src/shared/validation/project.ts";
+import { createObjects, applyTheme } from "../src/features/editor/lib/rendering.ts";
+import { anchorPoint, attach, bounds, fit, guide, identify, refreshConnections, routePath } from "../src/features/editor/lib/geometry.ts";
+import { Viewport } from "../src/features/editor/lib/viewport.ts";
+import { crosses, detour, safeBend } from "../src/features/editor/lib/routing.ts";
 
 const restore = items => createObjects(readProject({objects:items.map(item => item.toObject())}), false);
 

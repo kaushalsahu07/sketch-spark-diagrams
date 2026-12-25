@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
-import { createAI } from "./server/ai.mjs";
-import { createRooms } from "./server/rooms.mjs";
+import { createAI } from "./server/ai/ai.middleware.mjs";
+import { createRooms } from "./server/rooms/rooms.middleware.mjs";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
@@ -20,13 +20,13 @@ export default defineConfig(({ mode }) => ({
       const rooms=createRooms(loadEnv(mode, process.cwd(), ""));
       server.middlewares.use(rooms);
       server.httpServer?.once("close",rooms.close);
-      server.middlewares.use(createAI(loadEnv(mode, process.cwd(), "")));
+      server.middlewares.use(createAI(loadEnv(mode, process.cwd(), ""),fetch,rooms.reserve));
     },
     configurePreviewServer(server) {
       const rooms=createRooms(loadEnv(mode, process.cwd(), ""));
       server.middlewares.use(rooms);
       server.httpServer?.once("close",rooms.close);
-      server.middlewares.use(createAI(loadEnv(mode, process.cwd(), "")));
+      server.middlewares.use(createAI(loadEnv(mode, process.cwd(), ""),fetch,rooms.reserve));
     },
   }],
   resolve: {

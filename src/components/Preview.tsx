@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { StaticCanvas } from "fabric";
-import { bounds, fit } from "@/lib/geometry";
-import { createObjects, readProject } from "@/lib/project";
+import { bounds, fit } from "@/features/editor/lib/geometry";
+import { readProject } from "@/shared/validation/project";
+import { createObjects } from "@/features/editor/lib/rendering";
 
 export function Preview({data}: {data:string}) {
   const ref=useRef<HTMLCanvasElement>(null);

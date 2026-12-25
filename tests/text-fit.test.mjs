@@ -1,7 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {setEnv, Textbox, IText} from "fabric";
-import {createObjects,readProject} from "../src/lib/project.ts";
+import { readProject } from "../src/shared/validation/project.ts";
+import { createObjects } from "../src/features/editor/lib/rendering.ts";
 
 // Fabric measures glyphs at 400px and scales to the chosen font size.
 const context={measureText:text=>({width:200*text.length})};

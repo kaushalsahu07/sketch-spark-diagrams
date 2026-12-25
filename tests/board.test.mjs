@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Observable, Rect, Circle } from "fabric";
-import { readProject, createObjects } from "../src/lib/project.ts";
-import { boardHistory } from "../src/lib/history.ts";
+import { Observable, Rect, Circle, util } from "fabric";
+import { readProject } from "../src/shared/validation/project.ts";
+import { createObjects } from "../src/features/editor/lib/rendering.ts";
+import { boardHistory } from "../src/features/editor/lib/history.ts";
 
 class Board extends Observable {
   objects = [];
@@ -105,6 +106,29 @@ test("unsupported objects and malformed geometry fail before placement", () => {
   assert.equal(createObjects(project, true)[0].clipPath, undefined);
 });
 
+test("shared SVG normalization preserves Fabric geometry for existing drawings", () => {
+  for (const path of [
+    "m1 2 h5 v6 l-2 -2 z m4 5 v2",
+    "M0 0 L1 1 2 2 Q5 10 10 0 T20 0 C1 2 3 4 5 6 S9 10 11 12",
+    "M0 0 A10 10 0 0 1 20 0",
+  ]) {
+    const project = readProject({objects:[{type:"path",path}]});
+    const [object] = createObjects(project, false);
+    const expected = util.makePathSimpler(util.parsePath(path));
+    assert.equal(object.path.length, expected.length);
+    expected.forEach(([command,...coords],i) => {
+      assert.equal(object.path[i][0], command);
+      coords.forEach((value,j) => assert.ok(Math.abs(object.path[i][j+1]-value)<1e-9));
+    });
+  }
+});
+
+test("invalid or oversized SVG path data cannot pass as a valid prefix", () => {
+  for (const path of ["", "M0 0 L2", "M0 0 F", "M0 0 L1e999 2", "M999999 0 h2", "M0 0"+"z".repeat(50000)]) {
+    assert.throws(() => readProject({objects:[{type:"path",path}]}));
+  }
+});
+
 test("lines, polygons and freehand paths keep their locations after serialization", () => {
   const objects = createObjects(readProject({objects:[
     {type:"line",x1:20,x2:40,y1:60,y2:20},
@@ -113,4 +137,19 @@ test("lines, polygons and freehand paths keep their locations after serializatio
   ]}), false);
   const restored = createObjects(readProject({objects:objects.map(obj => obj.toObject())}), false);
   assert.deepEqual(restored.map(obj=>obj.getBoundingRect()), objects.map(obj=>obj.getBoundingRect()));
+});
+
+test("invalid edits are reverted and never reach storage or undo history",async t=>{
+  const messages=[];
+  const {board,history,storage}=setup(t,undefined,msg=>messages.push(msg));
+  board.add(new Rect({width:10,height:10}));
+  await history.flush();
+  board.objects[0].left=2000000;
+  history.commit();
+  await history.flush();
+  assert.equal(board.objects[0].left,0);
+  assert.match(messages[0],/reverted/);
+  assert.equal(JSON.parse(storage.get("canvasData")).objects[0].left,0);
+  history.undo();
+  assert.equal(board.objects.length,0);
 });

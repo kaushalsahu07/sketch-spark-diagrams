@@ -1,10 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Rect,Path,setEnv} from "fabric";
-import {Editor} from "../src/lib/editor.ts";
-import {connectedDiagram,freeCenter} from "../src/lib/diagram.ts";
-import {flowProject,example} from "../src/lib/mermaid.ts";
-import {bounds,refreshConnections} from "../src/lib/geometry.ts";
+import {Editor} from "../src/features/editor/lib/editor.ts";
+import {connectedDiagram,freeCenter} from "../src/features/editor/lib/diagram.ts";
+import {flowProject,example} from "../src/shared/diagrams/mermaid.ts";
+import {bounds,refreshConnections} from "../src/features/editor/lib/geometry.ts";
 
 test("center respects pan and skips multiple adjacent obstacles with clearance",()=>{
   const size={width:200,height:80};

@@ -41,7 +41,11 @@ Mermaid import supports a subset of graph and flowchart syntax with TD, TB, BT, 
 Choose Share and Start room to upload a working copy of up to 1 MB. Shared boards automatically remembers rooms created or joined in this browser. Open an older invitation once to add it. Share only the reviewer or editor link. Anyone holding a link has its permissions, including saving a local copy. Display names are self-reported.
 
 - Editors and owners enter a live canvas. Open the people button to copy invite links as owner, change your display name, comment or save a local copy. Reviewers see the live preview and can comment. The count includes all connected tabs. Rooms retain the last 100 comments.
-- Edits sync automatically. Concurrent changes to different objects merge and the last server update wins on the same object. Incoming edits wait until you finish a gesture or text edit. Wait for Live before closing. If saving fails, export JSON to preserve unsynced work.
+- Edits sync automatically. Clients send a required revision with each change. Independent objects merge automatically. When the same object changes or disappears, the stale edit stops and you can keep a local copy. Reopen AI previews if the room changes. Refresh old editor tabs after upgrading the server.
+- Wait for Live before closing. Transient failures retry while the room is open. After a reload, Shared boards offers Retry sync if the saved link still permits editing and the original revision matches. Recover local copy preserves the drawing separately when the room has changed. Drafts use IndexedDB and contain no room tokens.
+- Owners can replace either shared link under Manage access or create up to 50 named, individually revocable links. Replacing a shared link disconnects its users. Named links remain independent. Links grant access to anyone who has them. Keep the owner URL private.
+- On shared computers, disable Remember new room links under Shared boards before opening invitations. Existing shortcuts must be removed separately. This preference does not erase browsing history, local boards or pending drafts.
+- Boards allow 3,000 top-level objects. Local drawings and JSON imports/exports allow 5 MiB. Shared drawings allow 1,000,000 bytes.
 - Each room supports 32 connected tabs. Allow streaming POST responses on /api/rooms without proxy buffering and keep connections open between 12-second heartbeats.
 - Room links have no expiry. The owner can permanently delete a room, its comments and links. The original local board stays separate. Keep the owner URL private. Shared boards keeps your highest access level in IndexedDB on this browser profile. Removing a shortcut leaves the room intact. Clearing site data removes shortcuts. Keep a private copy of your link for other devices or recovery.
 - SQLite saves room data, permissions and the latest 100 comments in ~/.sketchspark/rooms.sqlite by default. Set ROOM_DATA_DIR to a private persistent directory outside the web root for deployments. Keep the same origin and directory across restarts, restrict filesystem access and use SQLite-aware backups. The database contains invitation credentials. Rooms created by the old memory-only server cannot be recovered after shutdown.
@@ -58,7 +62,7 @@ Open Ask AI, choose Diagram or Flowchart and describe what to draw. Simple allow
 
 To edit one diagram, select a shape or arrow in it before opening Ask AI. The preview includes connected shapes, arrows and labels. Check the scope before submitting. Use Replace selection to rebuild that diagram or Add as copy to keep the original. Layout and styles are regenerated. Locked items, groups and freehand paths cannot be replaced. Auto-layout runs locally.
 
-Server instructions live in `server/prompt.tsx`. Gemini configuration and requests live in `server/ai.services.tsx`. Use the included npm scripts to load the server TypeScript modules.
+Server instructions live in `server/ai/prompt.ts`. Gemini configuration and requests live in `server/ai/ai.service.ts`. Use the included npm scripts to load the server TypeScript modules.
 
 The browser sends prompts and theme to /api/ai. Generating from scratch sends no board content. Revising a flowchart sends the displayed code to Gemini. Never put provider credentials in VITE_ or SKETCH_PUBLIC_ variables. Revoke and replace keys used in earlier public builds.
 
@@ -73,7 +77,13 @@ npm start
 
 The Node server serves dist and /api/ai on 127.0.0.1 using PORT or 8080. Static hosting alone supports drawing but needs a separate same-origin AI endpoint to enable AI. For a public deployment, use an HTTPS reverse proxy, set APP_ORIGIN to the exact public origin without a trailing slash, and restrict /api/ai to authenticated users at the proxy. Keep secrets on the server.
 
-The API checks the request origin and limits requests per process to 10 per socket IP and 60 overall per minute. A reverse proxy shares one socket IP across users. Configure per-user quotas at the gateway and spending limits at each provider. The built-in limits do not authenticate users.
+### API protection and limits
+
+Both APIs check origin. For public deployments set GATEWAY_SECRET to a long random value shared only with your authenticating reverse proxy. Keep Node on loopback. After authentication the gateway must **overwrite** X-Sketch-Gateway with that secret and X-Sketch-User with a stable account identifier. Never forward client values for either header. Configuring the secret makes missing or invalid credentials fail closed. Without it, development uses the socket IP and users behind one proxy share a budget. The app does not provide user sign-in.
+
+SQLite tracks daily reservations across restarts. Defaults allow 20 room creation attempts per user, 200 overall, and 1,000 stored rooms. AI allows 10 requests per user and 60 overall per minute, plus 100 provider attempts per user and 500 overall per UTC day. Configure limits in .env.example. Requests can have different costs, so configure billing controls with the provider too. Cursor traffic has a separate budget from board saves.
+
+The npm override scopes jsdom 27.4.0 to Fabric's optional Node adapter to resolve the parse5 advisory. Revisit it when Fabric updates that dependency.
 
 ## Working on the canvas
 

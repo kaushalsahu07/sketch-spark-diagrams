@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {simplifyLabels} from "../src/lib/labels.ts";
+import {simplifyLabels} from "../src/features/assistant/lib/labels.ts";
 
 test("familiar labels and multi-word phrases require no provider",async()=>{
   const review=await simplifyLabels(["Application Programming Interface Gateway","User registration",

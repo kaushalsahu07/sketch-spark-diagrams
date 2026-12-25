@@ -1,13 +1,16 @@
 import "fake-indexeddb/auto";
+import { Session, retryRoomDraft } from "../src/features/rooms/lib/session.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument, PageSizes, PDFName } from "pdf-lib";
-import { openLibrary, boardSession, empty, recoverDraft } from "../src/lib/library.ts";
-import { templates } from "../src/lib/templates.ts";
-import { parseFlow, flowProject, toMermaid, example } from "../src/lib/mermaid.ts";
-import { createObjects, readProject } from "../src/lib/project.ts";
-import { snapshot, exportDrawing } from "../src/lib/transfer.ts";
-import { diagramPDF } from "../src/lib/pdf.ts";
+import { boardSession, recoverDraft } from "../src/storage/board-session.ts";
+import { openLibrary, empty } from "../src/storage/library.ts";
+import { templates } from "../src/features/dashboard/lib/templates.ts";
+import { parseFlow, flowProject, toMermaid, example } from "../src/shared/diagrams/mermaid.ts";
+import { readProject } from "../src/shared/validation/project.ts";
+import { createObjects } from "../src/features/editor/lib/rendering.ts";
+import { snapshot, exportDrawing } from "../src/features/export/lib/transfer.ts";
+import { diagramPDF } from "../src/features/export/lib/pdf.ts";
 
 async function library(t) {
   const lib = await openLibrary(crypto.randomUUID());
@@ -143,4 +146,61 @@ test("shared shortcuts survive reopening, keep the strongest role and stay separ
     await next.forgetRoom("abc","own");
     assert.equal((await next.sharedBoards()).length,1);
   }finally{next.db.close();}
+});
+
+test("shared drafts survive a failed save without storing links, retry clears only acknowledged work",async t=>{
+  const lib=await library(t);
+  await lib.setPrivateMode(true);
+  await lib.rememberRoom({id:"id",token:"private-link",name:"Plan",role:"editor"});
+  assert.deepEqual(await lib.sharedBoards(),[]);
+  const session=new Session("id","private-link",()=>{},lib);
+  const data=JSON.stringify({objects:[{type:"rect",width:5,height:5,nodeId:"x"}]});
+  session.receive({type:"ready",state:{name:"Plan",data:empty,revision:0}});
+  const original=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  globalThis.fetch=async()=>{throw Error("offline");};
+  await assert.rejects(session.store.save(data,empty),/offline/);
+  const drafts=await lib.roomDrafts();
+  assert.equal(drafts[0].data,data);
+  assert.ok(!JSON.stringify(drafts).includes("private-link"));
+  await lib.removeRoomDraft(session.client,empty);
+  assert.equal((await lib.roomDrafts()).length,1);
+  globalThis.fetch=async(_,options)=>{
+    assert.equal(JSON.parse(options.body).change.put[0].nodeId,"x");
+    return Response.json({revision:1});
+  };
+  await session.store.save(data,data);
+  assert.deepEqual(await lib.roomDrafts(),[]);
+});
+
+test("JSON export and library reject the same oversized UTF-8 drawing",async t=>{
+  const lib=await library(t);
+  const large={objects:Array.from({length:55},()=>({type:"text",text:"é".repeat(50000)}))};
+  await assert.rejects(lib.create("Large",JSON.stringify(large)),/5 MiB/);
+  await assert.rejects(exportDrawing(large,"json","Large",false),/5 MiB/);
+});
+
+test("reopening the library keeps the pending batch and refuses to replay over a newer revision",async t=>{
+  const dbName=crypto.randomUUID();
+  const first=await openLibrary(dbName);
+  const draft={room:"room",client:"tab",revision:4,modified:0,name:"Plan",data:drawing(30),before:drawing(10)};
+  await first.saveRoomDraft(draft);
+  await first.saveRoomDraft({...draft,data:drawing(60),before:drawing(30),revision:5});
+  first.db.close();
+  const reopened=await openLibrary(dbName);
+  t.after(()=>reopened.db.close());
+  const [pending]=await reopened.roomDrafts();
+  assert.equal(pending.before,drawing(10));
+  assert.equal(pending.data,drawing(60));
+  const original=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  globalThis.fetch=async(_,opts)=>{
+    assert.equal(JSON.parse(opts.body).revision,4);
+    return Response.json({}, {status:409});
+  };
+  await assert.rejects(retryRoomDraft(reopened,pending,"new-link"),/Room changed/);
+  assert.equal((await reopened.roomDrafts()).length,1);
+  globalThis.fetch=async()=>Response.json({revision:5});
+  await retryRoomDraft(reopened,pending,"new-link");
+  assert.deepEqual(await reopened.roomDrafts(),[]);
 });

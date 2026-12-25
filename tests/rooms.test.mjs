@@ -4,14 +4,15 @@ import {tmpdir} from "node:os";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
-import {createRooms} from "../server/rooms.mjs";
-import {flowProject,example} from "../src/lib/mermaid.ts";
+import {createRooms} from "../server/rooms/rooms.middleware.mjs";
+import {flowProject,example} from "../src/shared/diagrams/mermaid.ts";
 
-import {difference,merge} from "../src/lib/live.ts";
+import {Session} from "../src/features/rooms/lib/session.ts";
+import {difference,merge} from "../src/shared/collaboration/live.ts";
 
-async function setup(t,dir=":memory:"){
+async function setup(t,dir=":memory:",env={}){
   let now=Date.now();
-  const rooms=createRooms({ROOM_DATA_DIR:dir},()=>now);
+  const rooms=createRooms({ROOM_DATA_DIR:dir,...env},()=>now);
   const server=createServer(rooms);
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   const close=()=>{if(server.listening){rooms.close();server.closeAllConnections();server.close();}};
@@ -38,7 +39,7 @@ async function setup(t,dir=":memory:"){
       return event;
     };
   }
-  return {post,watch,close,advance:ms=>{now+=ms;}};
+  return {origin,post,watch,close,advance:ms=>{now+=ms;}};
 }
 const create={action:"create",name:"Approval",data:flowProject(example)};
 test("reviewers comment, only editors and owners change objects and only owners end rooms",async t=>{
@@ -58,11 +59,11 @@ test("reviewers comment, only editors and owners change objects and only owners 
   assert.equal(info.comments[0].text,"Add an exception");
   assert.equal(info.online,0);
   assert.equal(info.edit,edit);
-  const clear={action:"change",id,change:{put:[],remove:JSON.parse(first.data).objects.map(o=>o.nodeId)}};
+  const clear={action:"change",revision:0,id,change:{put:[],remove:JSON.parse(first.data).objects.map(o=>o.nodeId)}};
   assert.equal((await post({...clear,token:review})).status,403);
   assert.equal((await post({...clear,token:edit})).revision,1);
   assert.equal((await post(read)).data,'{"objects":[]}');
-  assert.equal((await post({...clear,token:owner,change:{put:[{nodeId:"xyz",type:"image"}],remove:[]}})).status,400);
+  assert.equal((await post({...clear,revision:1,token:owner,change:{put:[{nodeId:"xyz",type:"image"}],remove:[]}})).status,400);
   assert.equal((await post({id,action:"end",token:edit})).status,403);
   assert.equal((await post({id,action:"end",token:owner})).status,200);
   assert.equal((await post(read)).status,404);
@@ -96,7 +97,12 @@ test("live streams deliver presence, cursors, concurrent edits, comments and shu
   const left=structuredClone(base),right=structuredClone(base);
   left.objects.find(o=>o.nodeId==="node_A").left=111;
   right.objects.find(o=>o.nodeId==="node_B").top=222;
-  await Promise.all([post({...host,action:"change",change:difference(base,left)}),post({...guest,action:"change",change:difference(base,right)})]);
+  const writes=[{...host,action:"change",revision:0,change:difference(base,left)},
+    {...guest,action:"change",revision:0,change:difference(base,right)}];
+  const replies=await Promise.all(writes.map(body=>post(body)));
+  const stale=replies.findIndex(reply=>reply.status===409);
+  assert.ok(stale>=0);
+  assert.equal((await post({...writes[stale],revision:1})).status,200);
   for(const next of [a,b]){
     const one=await next(),two=await next();
     assert.equal(one.revision,1);
@@ -120,7 +126,7 @@ test("SQLite keeps the same invitations, board revision and comments across serv
     const base=JSON.parse((await first.post(read(edit))).data);
     base.objects.find(o=>o.nodeId==="node_A").left=412;
     const change={put:base.objects,remove:[]};
-    assert.equal((await first.post({id,action:"change",token:edit,change})).revision,1);
+    assert.equal((await first.post({id,revision:0,action:"change",token:edit,change})).revision,1);
     await first.post({id,action:"comment",token:review,author:"Guest",text:"Saved"});
     first.close();
     const second=await setup(t,dir);
@@ -132,11 +138,81 @@ test("SQLite keeps the same invitations, board revision and comments across serv
     assert.equal(restored.comments[0].text,"Saved");
     assert.equal(restored.online,0);
     assert.equal((await second.post({id,action:"change",token:review,change})).status,403);
-    assert.equal((await second.post({id,action:"change",token:edit,change})).revision,2);
+    assert.equal((await second.post({id,revision:1,action:"change",token:edit,change})).revision,2);
     assert.equal((await second.post({id,action:"end",token:owner})).status,200);
     second.close();
     const third=await setup(t,dir);
     assert.equal((await third.post(read(edit))).status,404);
     third.close();
   }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("stale and unversioned writes cannot resurrect a deleted shape",async t=>{
+  const {post}=await setup(t);
+  const {id,owner:token}=await post(create);
+  const base=JSON.parse((await post({action:"read",id,token})).data);
+  const change={action:"change",id,token,change:{put:[base.objects[0]],remove:[]}};
+  assert.equal((await post(change)).status,400);
+  assert.equal((await post({...change,revision:0,change:{put:[],remove:[base.objects[0].nodeId]}})).status,200);
+  const conflict=await post({...change,revision:0});
+  assert.equal(conflict.status,409);
+  assert.equal(conflict.revision,1);
+  assert.equal(JSON.parse(conflict.data).objects.length,base.objects.length-1);
+});
+
+test("owners can rotate shared links and revoke a single live invitation",async t=>{
+  const {post,watch}=await setup(t);
+  const {id,owner:token,edit,review}=await post(create);
+  const owner={id,token}, invite={...owner,action:"invite",role:"reviewer",name:"Guest"};
+  assert.equal((await post({...invite,token:edit})).status,403);
+  const {invites:[guest]}=await post(invite);
+  const read={id,action:"read",token:guest.token};
+  assert.equal((await post(read)).role,"reviewer");
+  assert.equal((await post(read)).invites,undefined);
+  assert.equal((await post({...read,action:"change"})).status,403);
+  const next=await watch({...read,client:"test"});
+  assert.equal((await next()).type,"ready");
+  const rotated=await post({...owner,action:"rotate",role:"editor"});
+  assert.equal((await post({...read,token:edit})).status,404);
+  assert.equal((await post({...read,token:rotated.edit})).role,"editor");
+  assert.equal((await post({...owner,action:"revoke",invite:guest.token})).status,200);
+  assert.equal((await next()).type,"ended");
+  assert.equal((await post(read)).status,404);
+  assert.equal((await post({...read,token:review})).status,200);
+});
+
+test("room budgets reset by day, cap permanent storage and require configured gateway credentials",async t=>{
+  const {post,advance}=await setup(t,":memory:",{ROOMS_PER_USER_DAY:1,MAX_ROOMS:2});
+  assert.equal((await post(create)).status,201);
+  assert.equal((await post(create)).status,429);
+  advance(86400000);
+  assert.equal((await post(create)).status,201);
+  assert.equal((await post(create)).status,507);
+  const gated=await setup(t,":memory:",{GATEWAY_SECRET:"test-secret"});
+  assert.equal((await gated.post(create)).status,403);
+});
+
+test("session automatically retries disjoint changes but stops a stale replacement",async t=>{
+  const {post,origin}=await setup(t);
+  const {id,owner,edit}=await post(create);
+  const state=await post({id,token:edit,action:"read"});
+  const session=new Session(id,edit,()=>{});
+  session.receive({type:"ready",state});
+  const base=JSON.parse(state.data),local=structuredClone(base),remote=structuredClone(base);
+  remote.objects[0].left=120;
+  local.objects[1].left=456;
+  const change=difference(base,remote);
+  await post({id,token:owner,action:"change",revision:0,change});
+  session.receive({type:"change",revision:1,change});
+  assert.equal(session.hasRemoteChanges,true);
+  const original=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  globalThis.fetch=(url,opts)=>original(new URL(url,origin),{...opts,headers:{...opts.headers,origin}});
+  await session.store.save(JSON.stringify(local),JSON.stringify(base));
+  const before=JSON.stringify(local);
+  local.objects.shift();
+  await assert.rejects(session.store.save(JSON.stringify(local),before),/Another editor/);
+  const result=JSON.parse((await post({id,token:edit,action:"read"})).data);
+  assert.equal(result.objects[0].left,120);
+  assert.equal(result.objects[1].left,456);
 });
