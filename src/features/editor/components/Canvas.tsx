@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useReducer } from "react";
 import * as f from "fabric";
-import { Sparkles, Undo2, Redo2, Moon, Sun, Download, Trash2, Check, Workflow, LayoutGrid } from "lucide-react";
+import { Search, Layers3, LayoutTemplate, Sparkles, Undo2, Redo2, Moon, Sun, Download, Trash2, Check, Workflow, LayoutGrid } from "lucide-react";
 import { useTheme } from "@/contexts/theme";
 import { Editor } from "../lib/editor";
 import { boardSession } from "@/storage/board-session";
@@ -11,6 +11,9 @@ import { GRID } from "../lib/viewport";
 import { MAX_BENDS } from "@/shared/validation/connectors";
 import { identify, obstacles, ports, routePath } from "../lib/geometry";
 import { Toolbar, Action, Navigation } from "./Toolbar";
+import { Layers } from "./Layers";
+import { CommandPalette,type Destination } from "./CommandPalette";
+import { TemplateDialog } from "@/features/dashboard/components/CustomTemplates";
 import { Properties } from "./Properties";
 import { AIAssistant } from "@/features/assistant/components/AIAssistant";
 import { ShareDialog } from "@/features/rooms/components/ShareDialog";
@@ -90,7 +93,17 @@ function Overlay({ed}: {ed:Editor}) {
       onPointerDown={e=>{if(e.button===0){e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault();}}}
       onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)) ed.bend(i,e.nativeEvent);}}
       onLostPointerCapture={()=>ed.finish()}
-      onKeyDown={e=>{if(e.key==="Delete" || e.key==="Backspace"){e.preventDefault(); ed.resetBend(i);}}}
+      onKeyDown={e=>{
+        if(e.key==="Delete" || e.key==="Backspace"){e.preventDefault();ed.resetBend(i);}
+        if(e.key.startsWith("Arrow")){
+          e.preventDefault();
+          const step=e.shiftKey?10:1;
+          const bend=connector.bends[i];
+          bend.x+=e.key==="ArrowLeft"?-step:e.key==="ArrowRight"?step:0;
+          bend.y+=e.key==="ArrowUp"?-step:e.key==="ArrowDown"?step:0;
+          ed.finish();
+        }
+      }}
       onDoubleClick={()=>ed.resetBend(i)}/>)}
     {ends && (["start","end"] as const).map(side => {
       const p = side === "start" ? ends.p : ends.q;
@@ -109,7 +122,7 @@ function Overlay({ed}: {ed:Editor}) {
   </>;
 }
 
-type Panel = "ai" | "export" | "clear" | "share" | "room" | null;
+type Panel = Destination | "commands" | null;
 export function Canvas({board,library,home,live,roomControls}: {board:Board;library:Library;home:()=>void;
   live?:Session;roomControls?:(ed:Editor)=>React.ReactNode}) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -170,7 +183,18 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
     if (!ed) return;
     const down = (e: KeyboardEvent) => {
       if (live?.ended) return;
-      if (!panel) ed.shortcut(e);
+      if (!panel){
+        if(!ed.editing && !ed.busy && !e.defaultPrevented && !e.isComposing &&
+          !(e.target instanceof HTMLElement && (e.target.isContentEditable||e.target.closest("input,textarea,select,[role=menu],[role=dialog]")))){
+          const cmd=e.metaKey||e.ctrlKey;
+          const key=e.key.toLowerCase();
+          if((cmd && key==="k") || (!cmd && key==="?")){
+            e.preventDefault();setPanel(cmd?"commands":"help");return;
+          }
+          if(key==="escape" && ed.layers){ed.toggleLayers();return;}
+        }
+        ed.shortcut(e);
+      }
       else if (e.key==="Escape" && !e.defaultPrevented) setPanel(null);
     };
     const up = (e: KeyboardEvent) => {
@@ -200,7 +224,7 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
   }
   const open = (value: Panel) => {
     ed.setTool("select");
-    if(value!=="export" && value!=="ai" && value!=="room") ed.select([]);
+    if(value==="clear" || value==="share") ed.select([]);
     setPanel(value);
   };
   const ai = () => open("ai");
@@ -236,6 +260,10 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
           onKeyDown={e => {if(e.key==="Enter") e.currentTarget.blur();}}/>
         <span className="ed-save" role="status">{ed.history.status==="Saved locally" && <Check size={13}/>}{live?.error || live?.recoveryError || ed.history.status}</span>
         <div className="ed-spacer"/>
+        <Action label="Command palette (Ctrl K)" className="ed-find" icon={Search} onClick={()=>setPanel("commands")}><kbd>Ctrl K</kbd></Action>
+        <Action label="Layers (Ctrl Shift L)" icon={Layers3} active={ed.layers} onClick={()=>ed.toggleLayers()}/>
+        <Action label="My templates" icon={LayoutTemplate} className="ed-templates" onClick={()=>open("templates")}/>
+        <i/>
         <Action label="Undo (Ctrl Z)" icon={Undo2} disabled={!ed.history.canUndo} onClick={() => ed.travel()}/>
         <Action label="Redo (Ctrl Shift Z)" icon={Redo2} disabled={!ed.history.canRedo} onClick={() => ed.travel(true)}/>
         <Action label="Clear board" className="ed-clear" icon={Trash2} disabled={!ed.items.length} onClick={()=>open("clear")}/>
@@ -249,9 +277,13 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
       </header>
       <Toolbar ed={ed}/>
       {panel==="share" && <ShareDialog ed={ed} name={name} close={close}/>}
-      <Navigation ed={ed}/>
+      <Navigation ed={ed} help={panel==="help"} onHelp={value=>setPanel(value?"help":null)}/>
+      <span className="sr-only" aria-live="polite">{ed.tool} tool · {ed.selected.length} selected</span>
+      {ed.layers && !panel && <Layers ed={ed}/>}
+      {panel==="commands" && <CommandPalette ed={ed} live={!!live} open={open} close={close}/>}
+      {panel==="templates" && <TemplateDialog ed={ed} library={library} close={close} stale={()=>!!live?.hasRemoteChanges}/>}
       {!live && !ed.started && !ed.items.length && !panel && <Welcome ed={ed} ai={ai}/>}
-      {!panel && ed.panel && <Properties ed={ed}/>}
+      {!panel && ed.panel && (!ed.layers || window.innerWidth>920) && <Properties ed={ed}/>}
       {!panel && <div className="ed-hint">{ed.linking ? "Drag between shapes to connect them" :
         ed.tool==="hand" ? "Drag to pan  ·  Scroll to zoom" : ed.tool==="text" ? "Click to add text" :
         ed.tool==="eraser" ? "Click an object to erase it" : ed.tool!=="select" ? "Drag to draw  ·  Esc to cancel" :

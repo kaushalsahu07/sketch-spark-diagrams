@@ -28,7 +28,8 @@ export function createRooms(env,clock=Date.now) {
   const reserve=(resource,user,personal,total)=>store.reserve(resource,user,Math.floor(clock()/86400000),personal,total);
   let second,requests=0,cursors=0;
   const middleware=async (req,res,next)=>{
-    if(req.url!=="/api/rooms") return next();
+    const activity=req.url==="/api/rooms/cursor";
+    if(!activity && req.url!=="/api/rooms") return next();
     const send=(status,value={})=>{
       res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store"});
       res.end(JSON.stringify(value));
@@ -47,11 +48,12 @@ export function createRooms(env,clock=Date.now) {
       let size=0;
       for await(const chunk of req){
         size+=chunk.length;
-        if(size>1200000) return send(413);
+        if(size>(activity?100000:1200000)) return send(413);
         chunks.push(chunk);
       }
       const {action,id,token,data,name,client,author,text,x,y,change,revision,role,invite,selected=[],preview=[]}=JSON.parse(Buffer.concat(chunks).toString());
 
+      if(activity && action!=="cursor") return send(400);
       if(action==="cursor"){
         if(cursors>=1000) return send(429);
         cursors++;
@@ -81,12 +83,22 @@ export function createRooms(env,clock=Date.now) {
         if(!valid(author,36) || !(x===null && y===null || [x,y].every(n=>Number.isFinite(n)&&Math.abs(n)<=1000000))) return send(400);
         if(!Array.isArray(selected) || selected.length>3000 || !selected.every(v=>typeof v==="string" && /^[a-zA-Z0-9_-]{1,80}$/.test(v))
           || !Array.isArray(preview) || preview.length>200 || size>100000) return send(400);
-        if(preview.length) readProject({objects:preview});
         if(peer.second!==now){peer.second=now;peer.sent=0;}
         if(++peer.sent>24) return send(429);
+        if(preview.length) readProject({objects:preview});
         peer.activity={type:"cursor",client,author,x,y,selected,preview};
-        broadcast(active,peer.activity,peer);
+        const payload=JSON.stringify(peer.activity)+"\n";
+        for(const other of active.people.values()){
+          if(other===peer || !other.canEdit) continue;
+          if(other.writableNeedDrain) other.pendingActivity.add(client);
+          else other.write(payload);
+        }
+        if(activity){res.writeHead(204);return res.end();}
         return send(200);
+      }
+      if(action==="preview"){
+        const drawing=store.preview(id,token);
+        return drawing ? send(200,drawing) : send(404);
       }
       const saved=store.read(id,token);
       if(!saved) return send(404);
@@ -160,6 +172,16 @@ export function createRooms(env,clock=Date.now) {
       if(!active) rooms.set(id,{people:room.people});
       res.access=token;
       res.canEdit=room.role!=="reviewer";
+      // Slow receivers retain only the latest position for each active peer.
+      res.pendingActivity=new Set();
+      res.on("drain",()=>{
+        if(room.people.get(client)!==res) return;
+        for(const source of res.pendingActivity){
+          res.pendingActivity.delete(source);
+          const latest=room.people.get(source)?.activity;
+          if(latest && !res.write(JSON.stringify(latest)+"\n")) break;
+        }
+      });
       room.people.set(client,res);
       res.writeHead(200,{"Content-Type":"application/x-ndjson","Cache-Control":"no-store, no-transform","X-Accel-Buffering":"no"});
       res.on("close",()=>{
@@ -169,7 +191,7 @@ export function createRooms(env,clock=Date.now) {
         broadcast(room,{type:"presence",left:client,online:room.people.size});
       });
       write(res,{type:"ready",state:{...state,online:room.people.size}});
-      for(const peer of room.people.values()) if(peer.activity) write(res,peer.activity);
+      if(res.canEdit) for(const peer of room.people.values()) if(peer.activity) write(res,peer.activity);
       broadcast(room,{type:"presence",online:room.people.size},res);
     }catch(error){return send(error.code==="ERR_SQLITE_ERROR"?503:error instanceof RangeError?413:400);}
   };

@@ -62,6 +62,8 @@ function readShape(value: unknown, generated: boolean, child = false): Shape {
   const options: Record<string, unknown> = {};
   if (!generated) {
     if (validId(raw.nodeId)) options.nodeId = raw.nodeId;
+    if (raw.visible === false) options.visible=false;
+    if (typeof raw.layerName==="string" && raw.layerName.trim() && raw.layerName.length<=64) options.layerName=raw.layerName.trim();
     if (raw.locked === true) options.locked = true;
     if (validId(raw.labelFor) && type === "itext" && !child) options.labelFor = raw.labelFor;
     if (raw.connection) {

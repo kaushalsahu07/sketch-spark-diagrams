@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { StaticCanvas } from "fabric";
-import { bounds, fit } from "@/features/editor/lib/geometry";
-import { readProject } from "@/shared/validation/project";
-import { createObjects } from "@/features/editor/lib/rendering";
+import type { StaticCanvas } from "fabric";
+import {renderPreview} from "./render-preview";
 
 export function Preview({data}: {data:string}) {
   const ref=useRef<HTMLCanvasElement>(null);
@@ -16,16 +14,8 @@ export function Preview({data}: {data:string}) {
       el.width=640;
       el.height=352;
       try {
-        const objects=createObjects(readProject(JSON.parse(data)),false);
-        if (!objects.length) { setMessage("Blank board"); return; }
-        setMessage("");
-        const width=640,height=352;
-        canvas=new StaticCanvas(el,{width,height,enableRetinaScaling:false,renderOnAddRemove:false});
-        const area=bounds(objects.map(o=>o.getBoundingRect()));
-        const {zoom,x,y}=fit(area,width,height,34);
-        canvas.add(...objects);
-        canvas.setViewportTransform([zoom,0,0,zoom,x,y]);
-        canvas.renderAll();
+        canvas=renderPreview(el,data);
+        setMessage(canvas?"":"Blank board");
       } catch { setMessage("Preview unavailable"); }
     });
     observer.observe(el);

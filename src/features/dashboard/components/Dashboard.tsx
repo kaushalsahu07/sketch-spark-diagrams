@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Clock3, Copy, Files, History, LayoutGrid, LayoutTemplate, Moon, MoreHorizontal,
   Pencil, Plus, RotateCcw, Search, Star, Sun, Trash2, Upload, HardDrive, FolderOpen } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { CustomTemplates } from "./CustomTemplates";
+import { BoardGrid } from "./BoardGrid";
+import { BoardThumbnail } from "./BoardThumbnail";
 import { SharedBoards } from "./SharedBoards";
 import { Users } from "lucide-react";
 import { toast } from "sonner";
 import { templates } from "../lib/templates";
-import { empty, type Board, type Library, type Version } from "@/storage/library";
+import { empty, type BoardInfo as Board, type Library, type Version } from "@/storage/library";
 import { useTheme } from "@/contexts/theme";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -15,7 +18,7 @@ import { ExportPanel } from "@/features/export/components/ExportPanel";
 
 const pages = { "My boards":LayoutGrid, "Shared boards":Users, Starred:Star, Templates:LayoutTemplate, Trash:Trash2 };
 type Page = keyof typeof pages;
-const categories = ["All", ...new Set(templates.map(t=>t.category))];
+const categories = ["All","My templates", ...new Set(templates.map(t=>t.category))];
 const date=(time:number)=>new Date(time).toLocaleString(undefined,{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
 
 function Versions({library,board,close,refresh}:{library:Library;board:Board;close:()=>void;refresh:()=>void}) {
@@ -55,15 +58,17 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
   const [sort,setSort]=useState("recent");
   const [importing,setImporting]=useState(false);
   const [history,setHistory]=useState<Board>();
+  const [deleting,setDeleting]=useState<Board>();
   const [rename,setRename]=useState<Board>();
   const [pending,setPending]=useState(false);
   const {theme,toggleTheme}=useTheme();
-  const refresh=useCallback(()=>{library.list().then(setBoards).catch(()=>toast.error("Could not load boards."));},[library]);
+  const refresh=useCallback(()=>{library.summaries().then(setBoards).catch(()=>toast.error("Could not load boards."));},[library]);
   useEffect(()=>{
+    if(shared || page==="Templates") return;
     refresh();
     window.addEventListener("focus",refresh);
     return ()=>window.removeEventListener("focus",refresh);
-  },[refresh]);
+  },[refresh,page,shared]);
   const go=(p:Page)=>{
     if(p==="Shared boards") navigate("#shared");
     else {if(shared) navigate("/");setPage(p);}
@@ -78,6 +83,27 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
       else open(board.id);
     } catch {toast.error("Could not create the board. Check available browser storage.");}
     finally {setPending(false);}
+  }
+  async function deleteBoard(){
+    if(!deleting || pending) return;
+    setPending(true);
+    try{
+      await library.deleteTrashedBoard(deleting.id);
+      toast.success("Board permanently deleted");
+      setDeleting(undefined);
+    }catch{
+      toast.error("Could not delete the board. Check that it’s still in Trash.");
+    }finally{
+      refresh();
+      setPending(false);
+    }
+  }
+  async function duplicate(board:Board){
+    try{
+      const source=await library.get(board.id);
+      if(!source) throw Error();
+      await create(board.name.slice(0,57)+" (copy)",source.data,true);
+    }catch{toast.error("Could not load the original board.");}
   }
   const blank=()=>{
     let title="Untitled board", i=2;
@@ -126,13 +152,18 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
         {quickStart && <div className="project-section"><h2>Start creating</h2>
           <button className="browse" onClick={()=>go("Templates")}>All templates<ArrowRight/></button></div>}
         {gallery && <div className="categories">{categories.map(c=><button key={c} aria-pressed={category===c} onClick={()=>setCategory(c)}>{c}</button>)}</div>}
-        {(quickStart || gallery) && <div className={gallery?"gallery":"quick-start"}>
+        {gallery && (category==="All"||category==="My templates") && <>
+          <div className="project-section"><h2>My templates</h2></div>
+          <CustomTemplates library={library} query={query} onChoose={item=>create(item.name,item.data)}/>
+          {category==="All" && <div className="project-section"><h2>Built-in templates</h2></div>}
+        </>}
+        {(quickStart || gallery && category!=="My templates") && <div className={gallery?"gallery":"quick-start"}>
           {quickStart && <button disabled={pending} onClick={blank}><span className="new-tile"><Plus/></span>Blank board</button>}
           {designs.map(t=><button key={t.name} disabled={pending} onClick={()=>create(t.name,t.data)}>
             <Preview data={t.data}/><span>{t.name}</span>{gallery && <small>{t.category}</small>}
           </button>)}
         </div>}
-        {gallery && !designs.length && <p>No templates match your search.</p>}
+        {gallery && category!=="My templates" && !designs.length && <p>No templates match your search.</p>}
         {shared && <SharedBoards library={library} query={query}/>}
         {!gallery && !shared && <>
           <div className="project-section">
@@ -141,29 +172,30 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
               <option value="recent">Last edited</option><option value="old">Oldest first</option><option value="name">Name A–Z</option>
             </select>
           </div>
-          <div className="board-grid">
-            {visible.map(b=><article key={b.id}>
+          <BoardGrid filter={JSON.stringify([page,query,sort])} items={visible} render={b=><article key={b.id}>
               <button className="board-cover" aria-label={(b.trashed?"Restore ":"Open ")+b.name}
                 onClick={()=>b.trashed?update(b,{trashed:false}):open(b.id)}>
-                <Preview data={b.data}/>
+                <BoardThumbnail library={library} id={b.id} revision={b.revision}/>
               </button>
               <footer>
                 <div><strong title={b.name}>{b.name}</strong><small><Clock3/>{date(b.modified)}</small></div>
-                {b.trashed ? <button aria-label="Restore board" onClick={()=>update(b,{trashed:false})}><RotateCcw/></button> : <>
+                {b.trashed ? <>
+                  <button aria-label="Restore board" title="Restore board" onClick={()=>update(b,{trashed:false})}><RotateCcw/></button>
+                  <button className="trash-delete" aria-label={"Delete "+b.name+" permanently"} title="Delete permanently" onClick={()=>setDeleting(b)}><Trash2/>Delete</button>
+                </> : <>
                   <button aria-label={b.starred?"Unstar":"Star"} aria-pressed={b.starred} onClick={()=>update(b,{starred:!b.starred})}><Star/></button>
                   <DropdownMenu>
                     <DropdownMenuTrigger aria-label={"Options for "+b.name}><MoreHorizontal/></DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-48">
                       <DropdownMenuItem onSelect={()=>setRename(b)}><Pencil className="mr-2 w-4"/>Rename</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={()=>create(b.name.slice(0,57)+" (copy)",b.data,true)}><Copy className="mr-2 w-4"/>Duplicate</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={()=>duplicate(b)}><Copy className="mr-2 w-4"/>Duplicate</DropdownMenuItem>
                       <DropdownMenuItem onSelect={()=>setHistory(b)}><History className="mr-2 w-4"/>Version history</DropdownMenuItem>
                       <DropdownMenuItem className="text-red-500" onSelect={()=>update(b,{trashed:true})}><Trash2 className="mr-2 w-4"/>Move to Trash</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </>}
               </footer>
-            </article>)}
-          </div>
+            </article>}/>
           {!visible.length && <div className="project-empty">
             {query?<Search/>:page==="Trash"?<Trash2/>:page==="Starred"?<Star/>:<FolderOpen/>}
             <strong>{query?"No matching boards":page==="Trash"?"Trash is empty":page==="Starred"?"No starred boards":"Your boards will appear here"}</strong>
@@ -174,6 +206,16 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
     </section>
     {importing && <ExportPanel onClose={()=>setImporting(false)} onImport={(data,title)=>create(title,data)}/>}
     {history && <Versions library={library} board={history} close={()=>setHistory(undefined)} refresh={refresh}/>}
+    <Dialog open={!!deleting} onOpenChange={open=>{if(!open&&!pending)setDeleting(undefined);}}>
+      <DialogContent className="transfer">
+        <DialogTitle>Delete board permanently?</DialogTitle>
+        <DialogDescription>“{deleting?.name}” and all its saved versions will be removed from this browser. This cannot be undone.</DialogDescription>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button className="project-btn" disabled={pending} onClick={()=>setDeleting(undefined)}>Cancel</button>
+          <button className="project-btn trash-confirm" disabled={pending} onClick={deleteBoard}>{pending?"Deleting…":"Delete permanently"}</button>
+        </div>
+      </DialogContent>
+    </Dialog>
     <Dialog open={!!rename} onOpenChange={v=>{if(!v)setRename(undefined);}}>
       <DialogContent className="transfer">
         <DialogTitle>Rename board</DialogTitle><DialogDescription>Choose a name for this project.</DialogDescription>

@@ -9,6 +9,7 @@ declare module "fabric" {
   interface FabricObject {
     nodeId?: string;
     connection?: Link;
+    layerName?: string;
     locked?: boolean;
     labelFor?: string;
   }
@@ -18,7 +19,7 @@ declare module "fabric" {
 FabricObject.ownDefaults.originX = "left";
 FabricObject.ownDefaults.originY = "top";
 
-FabricObject.customProperties = ["nodeId", "connection", "locked", "labelFor"];
+FabricObject.customProperties = ["nodeId", "connection", "locked", "labelFor", "layerName"];
 
 export function bounds(items: Bounds[]): Bounds {
   if (!items.length) return { left: 0, top: 0, width: 0, height: 0 };
@@ -216,6 +217,7 @@ export function routePath(link: Link, nodes: Map<string, FabricObject>, weight: 
 }
 
 export function refreshConnections(items: FabricObject[]) {
+  if(!items.some(obj=>obj.connection||obj.labelFor)) return;
   const nodes = new Map(items.filter(o => o.nodeId).map(o => [o.nodeId!, o]));
   const shapes = obstacles(items);
   const labels = new Map(items.filter(o => o.labelFor).map(o => [o.labelFor, o]));

@@ -1,4 +1,6 @@
 import { FabricText, Group, IText, Rect } from "fabric";
+import type {AlignTo} from "../lib/selection";
+import {useState} from "react";
 import { X, Trash2, Copy, Lock, Unlock, BringToFront, SendToBack, Group as GroupIcon, Ungroup,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
   Bold, Italic, AlignLeft, AlignCenter, AlignRight, Ban, Check } from "lucide-react";
@@ -20,6 +22,8 @@ function Paint({label, value, change}: {label:string; value:unknown; change:(s:s
 }
 
 export function Properties({ed}: {ed:Editor}) {
+  const [reference,setReference]=useState<AlignTo>("selection");
+  const [gap,setGap]=useState("");
   const items = ed.selected, first = items[0], one = ed.single;
   const text = first ? items.every(textItem) : ed.tool==="text";
   const shape = first ? items.some(fillable) : !ed.linking && !["draw","text"].includes(ed.tool);
@@ -34,7 +38,7 @@ export function Properties({ed}: {ed:Editor}) {
   const font = first instanceof FabricText ? first : undefined;
   const weight = first?.strokeWidth ?? ed.weight;
   const textStyle = (props: Partial<FabricText>) => ed.style(o => { if (textItem(o)) o.set(props); });
-  return <section className={"ed-panel ed-float " + ed.panelPosition} aria-label="Properties">
+  return <section className={"ed-panel ed-float " + (ed.layers?"":ed.panelPosition)} aria-label="Properties">
     <div className="ed-row"><strong className="capitalize">{name}</strong>
       <Action label="Hide properties" icon={X} onClick={() => {ed.panel=false; ed.update();}}/></div>
     {!locked && <>
@@ -101,10 +105,29 @@ export function Properties({ed}: {ed:Editor}) {
         <input aria-label="Opacity" type="range" min={5} max={100} value={Math.round(first.opacity*100)}
           onChange={e => ed.style(o => o.set("opacity",+e.target.value/100))}/>{Math.round(first.opacity*100)}%
       </label>}
+      {multiple && <label className="ed-row">Align to
+        <select value={reference} onChange={e=>setReference(e.target.value as AlignTo)}>
+          <option value="selection">Selection</option>
+          <option value="backmost">Back layer</option>
+          <option value="viewport">Visible canvas</option>
+        </select>
+      </label>}
       {multiple && <div className="ed-segments">
         {[AlignStartVertical,AlignCenterVertical,AlignEndVertical,AlignStartHorizontal,AlignCenterHorizontal,AlignEndHorizontal].map((icon,i) =>
           <Action key={i} label={"Align "+["left","horizontal centers","right","top","vertical centers","bottom"][i]} icon={icon}
-            onClick={() => ed.align(i<3?"x":"y",(i%3)/2)}/>)}
+            onClick={() => ed.align(i<3?"x":"y",(i%3)/2,reference)}/>)}
+      </div>}
+      {items.length>=3 && <div className="space-y-2">
+        <label className="ed-row">Gap (px)
+          <input aria-label="Distribution gap" type="number" className="w-24 rounded-lg border bg-transparent p-1.5"
+            placeholder="Auto" min="0" max="10000" value={gap} onChange={e=>setGap(e.target.value)}/>
+        </label>
+        <div className="ed-segments">
+          {(["x","y"] as const).map(axis=><Action key={axis}
+            label={axis==="x"?"Distribute horizontally":"Distribute vertically"}
+            disabled={+gap<0||+gap>10000} onClick={()=>ed.distribute(axis,gap===""?undefined:+gap)}>
+            {axis==="x"?"Horizontal":"Vertical"}</Action>)}
+        </div>
       </div>}
     </>}
     {first && <div className="ed-actions">

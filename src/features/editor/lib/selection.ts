@@ -72,18 +72,62 @@ export function layer(ed: EditorContext, front: boolean) {
   ed.finish();
 }
 
-export function align(ed: EditorContext, axis: "x" | "y", ratio: number) {
+export type AlignTo="selection"|"backmost"|"viewport";
+export function align(ed: EditorContext, axis: "x" | "y", ratio: number, reference:AlignTo="selection") {
   const items = ed.selected;
-  if (items.length < 2) return;
+  if (items.length < 2 || items.some(o=>o.locked || o.connection || o.labelFor)) return;
   ed.select([]);
-  const area = bounds(items.map(o => o.getBoundingRect()));
-  for (const o of items) {
-    const b = o.getBoundingRect();
-    if (axis === "x") o.left += area.left - b.left + ratio * (area.width - b.width);
-    else o.top += area.top - b.top + ratio * (area.height - b.height);
+  const selected=new Set(items);
+  const area=bounds(items.map(o=>o.getBoundingRect()));
+  const target=reference==="viewport"?ed.view.scene:reference==="backmost"
+    ? ed.items.find(o=>selected.has(o)).getBoundingRect():area;
+  const pos=axis==="x"?"left":"top",size=axis==="x"?"width":"height";
+  for(const o of items){
+    // Move the selection as one unit when aligning it to the visible canvas.
+    const b=reference==="viewport"?area:o.getBoundingRect();
+    o[pos]+=target[pos]+(target[size]-b[size])*ratio-b[pos];
     o.setCoords();
   }
   ed.select(items);
+  ed.finish();
+}
+
+export function distribute(ed:EditorContext,axis:"x"|"y",gap?:number){
+  const items=ed.selected;
+  if(items.length<3 || items.some(o=>o.locked||o.connection||o.labelFor)) return;
+  if(gap!==undefined && (!Number.isFinite(gap)||gap<0||gap>10000)) return;
+  ed.select([]);
+  const pos=axis==="x"?"left":"top",size=axis==="x"?"width":"height";
+  const sorted=items.map(obj=>({obj,box:obj.getBoundingRect()})).sort((a,b)=>a.box[pos]-b.box[pos]);
+  const last=sorted.at(-1).box;
+  let cursor=sorted[0].box[pos];
+  const occupied=sorted.reduce((sum,item)=>sum+item.box[size],0);
+  const spacing=gap??Math.max(0,(last[pos]+last[size]-cursor-occupied)/(sorted.length-1));
+  for(const {obj,box} of sorted){
+    obj[pos]+=cursor-box[pos];
+    obj.setCoords();
+    cursor+=box[size]+spacing;
+  }
+  ed.select(items);
+  ed.finish();
+}
+
+// Keep labels directly above their owners while moving through the layer stack.
+export function moveLayer(ed:EditorContext,item:Item,index:number){
+  if(item.locked||item.labelFor) return;
+  const layers=ed.items.filter(o=>!o.labelFor);
+  const from=layers.indexOf(item);
+  if(from<0||from===index||index<0||index>=layers.length) return;
+  const selected=ed.selected;
+  ed.select([]);
+  const label=ed.items.find(o=>o.labelFor && o.labelFor===item.nodeId);
+  layers.splice(from,1);
+  const remaining=ed.items.filter(o=>o!==item&&o!==label);
+  const at=index===layers.length?remaining.length:remaining.indexOf(layers[index]);
+  if(label) ed.canvas.moveObjectTo(label,ed.items.length-1);
+  ed.canvas.moveObjectTo(item,at);
+  if(label) ed.canvas.moveObjectTo(label,at+1);
+  ed.select(selected);
   ed.finish();
 }
 

@@ -15,9 +15,17 @@ Open the URL printed by Vite, normally http://127.0.0.1:8080. If you previously 
 
 ## Managing boards
 
-The dashboard lets you search, sort, star, rename and duplicate boards. Restore deleted boards from Trash. Open a board's version history to preview and restore up to 15 previous autosaves. A restored drawing becomes the latest revision.
+The dashboard lets you search, sort, star, rename and duplicate boards. In Trash, restore a board or choose Delete and confirm permanent removal of the board and its saved versions. Open a board's version history to preview and restore up to 15 previous autosaves. A restored drawing becomes the latest revision.
 
 Boards and versions stay in IndexedDB in the current browser profile. Use the same protocol, hostname and port each time. The first visit imports a valid legacy drawing from local storage and leaves the original untouched. A board link only opens in a browser with that board. Export JSON before clearing site data or switching devices.
+
+## Editing tools
+
+- Press **Ctrl K** (Command K on Mac) or choose the search icon to find tools and commands. Use Up, Down and Enter to choose. Press **?** for shortcuts.
+- **Ctrl Shift L** opens Layers. Search, select, rename, lock, hide or drag layers to reorder them. Use the step buttons or **[** and **]** for one layer, and add Shift to send it to the back or front. Layer changes sync with collaborators. Hiding a layer keeps its contents in the drawing and editable JSON.
+- Press **M** to toggle the minimap. Click or drag to pan. Focus the map and use arrow keys to navigate or Enter to fit. **Shift F** fits the selection.
+- Select at least two objects and open Properties to align against the selection or its backmost object, or move the selection as a unit within the visible canvas. With three or more objects, leave Gap blank for equal spacing or enter a distance in pixels. **Shift H** and **Shift V** distribute with automatic spacing.
+- In **My templates**, save the whole board or the current selection. The selection includes attached labels and connections between selected shapes. Pick a template in the editor to insert a copy in free space, or choose **Templates → My templates** in the dashboard to create a separate board. Rename and delete templates in either view. Templates are local to this browser, including those saved from a shared room.
 
 ## Export and import
 
@@ -44,7 +52,7 @@ Choose Share and Start room to upload a working copy of up to 1 MB. Shared board
 - Edits sync automatically. Clients send a required revision with each change. Independent objects merge automatically. When the same object changes or disappears, the stale edit stops and you can keep a local copy. Reopen AI previews if the room changes. Refresh old editor tabs after upgrading the server.
 - Wait for Live before closing. Transient failures retry while the room is open. After a reload, Shared boards offers Retry sync if the saved link still permits editing and the original revision matches. Recover local copy preserves the drawing separately when the room has changed. Drafts use IndexedDB and contain no room tokens.
 - Owners can replace either shared link under Manage access or create up to 50 named, individually revocable links. Replacing a shared link disconnects its users. Named links remain independent. Links grant access to anyone who has them. Keep the owner URL private.
-- On shared computers, disable Remember new room links under Shared boards before opening invitations. Existing shortcuts must be removed separately. This preference does not erase browsing history, local boards or pending drafts.
+- Shared boards automatically saves links to rooms you create or join in this browser. On shared computers, remove individual shortcuts when finished. Removing a shortcut leaves the room available to anyone with a valid link.
 - Boards allow 3,000 top-level objects. Local drawings and JSON imports/exports allow 5 MiB. Shared drawings allow 1,000,000 bytes.
 - Each room supports 32 connected tabs. Allow streaming POST responses on /api/rooms without proxy buffering and keep connections open between 12-second heartbeats.
 - Room links have no expiry. The owner can permanently delete a room, its comments and links. The original local board stays separate. Keep the owner URL private. Shared boards keeps your highest access level in IndexedDB on this browser profile. Removing a shortcut leaves the room intact. Clearing site data removes shortcuts. Keep a private copy of your link for other devices or recovery.
@@ -135,3 +143,11 @@ Linkedin: [@kaushalsahu07](www.linkedin.com/in/kaushalsahu07).<br>
 Instagram: [@cd.kaushal](https://www.instagram.com/cd.kaushal?igsh=cTVram1ia3Vvamxz).<br>
 Portfolio: [Website Link ](https://kaushalsahu07.github.io/portfolio/).<br>
 X (Tweeter): [@kaushalsahu_07](https://x.com/kaushalsahu_07?t=7nk-jApWrJkgW6YwklJZWQ&s=09).<br>
+
+### Large boards and performance checks
+
+Run `node --import tsx tests/history-benchmark.mjs` on an idle machine to compare median commit and remote edit processing for 100, 500 and 1,500 rectangles. It exercises Fabric objects and 20 local edits. It excludes network, storage latency and browser paint. History bytes measure serialized undo and redo payloads, excluding JavaScript object overhead.
+
+The local dashboard upgrades IndexedDB to version 2 on first use. It indexes board summaries in the same transaction as drawing changes. Close older tabs if the upgrade waits for them. Visible cards generate revision-specific thumbnails during idle time. Both local and shared views display 24 boards per page.
+
+Allow low-priority POST requests to `/api/rooms/cursor` through the same authenticated gateway as `/api/rooms`. Cursor updates have independent limits and use the existing live stream for delivery. Slow receivers get the latest pending position for each collaborator.

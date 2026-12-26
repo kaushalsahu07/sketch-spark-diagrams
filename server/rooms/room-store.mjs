@@ -29,6 +29,8 @@ export function roomStore(directory){
   `);
   const insert=db.prepare("INSERT INTO rooms(id,owner,edit,review,name,data) VALUES(?,?,?,?,?,?)");
   const get=db.prepare("SELECT * FROM rooms WHERE id=? AND ? IN (owner,edit,review)");
+  const preview=db.prepare(`SELECT data,revision FROM rooms WHERE id=? AND
+    (? IN (owner,edit,review) OR EXISTS(SELECT 1 FROM invitations WHERE room=rooms.id AND token=?))`);
   const save=db.prepare("UPDATE rooms SET data=?,revision=revision+1 WHERE id=? AND revision=?");
   const comment=db.prepare("UPDATE rooms SET comments=? WHERE id=? AND comments=?");
   const remove=db.prepare("DELETE FROM rooms WHERE id=?");
@@ -58,6 +60,9 @@ export function roomStore(directory){
       db.prepare("UPDATE rooms SET "+column+"=? WHERE id=?").run(token,id);
     },
     create:({id,owner,edit,review},name,data)=>insert.run(id,owner,edit,review,name,data),
+    preview(id,token){
+      if(typeof id==="string" && typeof token==="string") return preview.get(id,token,token);
+    },
     read(id,token){
       if(typeof id!=="string" || typeof token!=="string") return;
       const role=invitation.get(id,token)?.role;

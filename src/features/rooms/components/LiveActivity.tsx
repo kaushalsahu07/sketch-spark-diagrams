@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import { MousePointer2 } from "lucide-react";
+import { movementPreview } from "../lib/activity";
 import type { Point } from "fabric";
 import type { Editor } from "@/features/editor/lib/editor";
 import type { Session } from "../lib/session";
@@ -11,6 +12,7 @@ function trackActivity(ed:Editor, live:Session){
   const canvas=ed.canvas;
   let point:Point, timer:number, transforming=false;
   let trail:number[][]=[];
+  let last="";
   const send=()=>{
     timer=0;
     const selected=ed.selected.map(o=>o.nodeId).filter(Boolean);
@@ -21,12 +23,14 @@ function trackActivity(ed:Editor, live:Session){
       preview=[{type:"path",path:trail.map(([x,y],i)=>[i?"L":"M",x,y]),stroke:ed.paint,
         strokeWidth:ed.weight,fill:"transparent",left:Math.min(...xs)-ed.weight/2,top:Math.min(...ys)-ed.weight/2}];
     } else if(transforming && selected.length){
-      const ids=new Set(selected);
-      // Fabric serializes multi-selections in scene coordinates.
-      preview=canvas.toJSON().objects.filter(o=>ids.has(o.nodeId)||ids.has(o.labelFor));
+      preview=movementPreview(ed.items,new Set(selected));
     }
     if(preview.length>200 || JSON.stringify(preview).length>75000) preview=[];
-    live.cursor({x:point?.x??null,y:point?.y??null,selected,preview});
+    const activity={x:point?.x??null,y:point?.y??null,selected,preview};
+    const key=preview.length?"":JSON.stringify(activity);
+    if(key && key===last) return;
+    last=key;
+    live.cursor(activity);
   };
   const schedule=()=>{if(!timer) timer=window.setTimeout(send,65);};
   const transform=()=>{transforming=true;schedule();};
@@ -74,21 +78,34 @@ const color=(client:string)=>"hsl("+(parseInt(client.slice(0,4),16)%360 || 0)+" 
 
 export function LiveActivity({ed,live}:{ed:Editor;live:Session}){
   useEffect(()=>trackActivity(ed,live),[ed,live,live.error,live.author]);
+  const [,draw]=useReducer(n=>n+1,0);
+  const cache=useRef(new WeakMap<unknown[],ReturnType<typeof createObjects>>());
+  useLayoutEffect(()=>{cache.current=new WeakMap();},[ed.dark]);
+  useEffect(()=>{
+    let frame=0;
+    const off=live.subscribeActivity(()=>{
+      if(!frame) frame=requestAnimationFrame(()=>{frame=0;draw();});
+    });
+    return ()=>{off();cancelAnimationFrame(frame);};
+  },[live]);
   const ref=useRef<HTMLCanvasElement>(null);
   const [z,,,,x,y]=ed.view.transform;
   // A separate transparent canvas keeps transient objects out of exports and hit testing.
   useLayoutEffect(()=>{
     const ctx=ref.current.getContext("2d");
     ctx.clearRect(0,0,ed.canvas.width,ed.canvas.height);
-    const items=new Map(ed.items.map(o=>[o.nodeId,o]));
+    if(!live.cursors.size) return;
+    let items:Map<string,Editor["single"]>;
     for(const p of live.cursors.values()){
       if(!p.selected.length && !p.preview.length) continue;
       const tint=color(p.client);
-      let objects=p.selected.map(id=>items.get(id)).filter(Boolean);
+      if(!p.preview.length) items??=new Map(ed.items.map(o=>[o.nodeId,o]));
+      let objects=p.preview.length?[]:p.selected.map(id=>items.get(id)).filter(Boolean);
       if(p.preview.length){
         ctx.save();
         try{
-          const preview=createObjects(readProject({objects:p.preview}),ed.dark);
+          const preview=cache.current.get(p.preview)??createObjects(readProject({objects:p.preview}),ed.dark);
+          cache.current.set(p.preview,preview);
           ctx.setTransform(z,0,0,z,x,y);
           ctx.globalAlpha=.78;
           for(const obj of preview){

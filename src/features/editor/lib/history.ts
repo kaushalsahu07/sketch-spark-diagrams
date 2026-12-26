@@ -1,21 +1,26 @@
 import type { Canvas } from "fabric";
-import { checkSize, readProject, type Project } from "../../../shared/validation/project.ts";
+import { MAX_OBJECTS, checkSize, readProject, type Project } from "../../../shared/validation/project.ts";
 import { applyTheme, createObjects } from "./rendering.ts";
 
-import { identify } from "./geometry.ts";
+import { identify, refreshConnections } from "./geometry.ts";
+import { inverse, payloadBytes, protectPeerEdits, pushStep, serialize, type Row, type Step } from "./history-steps";
 import { merge, type Change } from "../../../shared/collaboration/live.ts";
 
 export type BoardStore = { initial:string; live?:boolean; save:(data:string,before?:string) => Promise<void> };
 
 export function boardHistory(canvas: Canvas, report: (message: string) => void, notify = () => {}, store?: BoardStore) {
-  const snapshot = () => {
-    if(store?.live) canvas.getObjects().forEach(identify);
-    return JSON.stringify({ objects: canvas.toJSON().objects });
+  const snapshot = ():Row[] => {
+    canvas.getObjects().forEach(identify);
+    return canvas.toJSON().objects.map(obj=>({nodeId:obj.nodeId,json:JSON.stringify(obj)}));
   };
-  let baseline:string;
-  const undo: string[] = [];
-  const redo: string[] = [];
-  let previous = snapshot();
+  const undo:Step[]=[], redo:Step[]=[];
+  let rows=snapshot();
+  let previous=serialize(rows);
+  let baseline=previous;
+  function resetSnapshot(){
+    rows=snapshot();
+    baseline=previous=serialize(rows);
+  }
   let restoring = false;
   let pending = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -60,25 +65,25 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
 
   function commit() {
     pending = false;
-    const current = snapshot();
-    if (current === previous) return;
-    try { validate(current); }
-    catch(error) {
+    const next=snapshot();
+    const current=serialize(next);
+    if(current===previous) return;
+    const step=inverse(rows,next);
+    try {
+      checkSize(current,store?.live);
+      const ids=new Set(next.map(row=>row.nodeId));
+      if(ids.size!==next.length || next.length>MAX_OBJECTS) validate(current);
+      const changed=new Set([...step.put.map(r=>r.nodeId),...step.remove]);
+      readProject({objects:next.filter(r=>changed.has(r.nodeId)).map(r=>JSON.parse(r.json))});
+    } catch(error) {
       replace(readProject(JSON.parse(previous)));
       report((error instanceof Error ? error.message : "Invalid drawing.")+" Last edit reverted.");
       notify();
       return;
     }
-    undo.push(previous);
-    let size = 0;
-    for (let i = undo.length - 1; i >= 0; i--) {
-      size += undo[i].length;
-      if (undo.length - i > 50 || (size > 16000000 && i < undo.length - 1)) {
-        undo.splice(0, i + 1);
-        break;
-      }
-    }
-    previous = current;
+    pushStep(undo,step);
+    rows=next;
+    previous=current;
     redo.length = 0;
     clearTimeout(timer);
     status = autosaveEnabled ? "Saving…" : "Unsaved";
@@ -108,7 +113,7 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
   try {
     saved = store ? store.initial : localStorage.getItem("canvasData");
     if (saved) replace(readProject(JSON.parse(saved)));
-    baseline = previous = snapshot();
+    resetSnapshot();
   } catch {
     if (store) throw Error("Unable to open this board.");
     try {
@@ -123,17 +128,48 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
     }
   }
 
-  function travel(from: string[], to: string[]) {
-    if (pending) commit();
-    const target = from[from.length - 1];
-    if (!target) return;
-    try {
-      replace(validate(target));
-      to.push(previous);
+  // Rebuild only changed shapes. Untouched Fabric objects keep their caches,
+  // controls and event subscriptions. Route connectors against the complete scene.
+  function patch(change:Change){
+    const fresh=createObjects(readProject({objects:change.put}),dark,false);
+    const replacements=new Map(fresh.map(o=>[o.nodeId,o]));
+    const removed=new Set(change.remove);
+    const existing=canvas.getObjects();
+    const items=new Map(existing.map(o=>[o.nodeId,o]));
+    const prior=new Map(rows.map(r=>[r.nodeId,r]));
+    const order=merge({objects:rows},change).objects;
+    restoring=true;
+    try{
+      canvas.discardActiveObject();
+      const discard=existing.filter(o=>removed.has(o.nodeId)||replacements.has(o.nodeId));
+      if(discard.length) canvas.remove(...discard);
+      const ordered=order.map(({nodeId},i)=>{
+        const obj=replacements.get(nodeId)??items.get(nodeId);
+        if(replacements.has(nodeId)) canvas.insertAt(i,obj);
+        else if(change.order?.length && canvas.item(i)!==obj) canvas.moveObjectTo(obj,i);
+        return obj;
+      });
+      refreshConnections(ordered);
+      rows=ordered.map(obj=>replacements.has(obj.nodeId)||obj.connection||obj.labelFor
+        ? {nodeId:obj.nodeId,json:JSON.stringify(obj.toObject())} : prior.get(obj.nodeId));
+      previous=serialize(rows);
+      canvas.requestRenderAll();
+    }finally{restoring=false;}
+  }
+
+  function travel(from:Step[],to:Step[]){
+    if(pending) commit();
+    const step=from.at(-1);
+    if(!step) return;
+    try{
+      const before=rows;
+      const change={...step,put:step.put.map(row=>JSON.parse(row.json))};
+      if(store?.live) validate(JSON.stringify(merge(JSON.parse(previous),change)));
+      patch(change);
+      pushStep(to,inverse(before,rows));
       from.pop();
-      previous = snapshot();
       save();
-    } catch { report("Could not restore this edit."); }
+    }catch{report("Could not restore this edit.");}
   }
 
   function flush() {
@@ -150,6 +186,7 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
   ];
   window.addEventListener("pagehide", flush);
   return {
+    get historyBytes(){return [...undo,...redo].reduce((total,s)=>total+payloadBytes(s),0);},
     get status() { return status; },
     get canUndo() { return undo.length > 0; },
     get canRedo() { return redo.length > 0; },
@@ -159,20 +196,10 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
     retry(){ if(store?.live && status==="Save failed") save(); },
     remote(change:Change) {
       if (pending || timer || status!=="Live") return false;
-      const rebase=(value:string)=>JSON.stringify(merge(JSON.parse(value),change));
       const selected=new Set(canvas.getActiveObjects().map(o=>o.nodeId));
-      const updated=rebase(previous);
-      replace(readProject(JSON.parse(updated)));
-      // Keep peer edits in every local undo and redo state.
-      for(const stack of [undo,redo]){
-        let last=updated;
-        for(let i=stack.length-1;i>=0;i--){
-          const value=rebase(stack[i]);
-          if(value===last) stack.splice(i,1);
-          else last=stack[i]=value;
-        }
-      }
-      baseline=previous=snapshot();
+      patch(change);
+      for(const stack of [undo,redo]) protectPeerEdits(stack,change);
+      baseline=previous;
       notify();
       return selected;
     },
@@ -188,7 +215,7 @@ export function boardHistory(canvas: Canvas, report: (message: string) => void, 
       dark = isDark;
       canvas.backgroundColor = dark ? "#111827" : "#ffffff";
       canvas.getObjects().forEach(obj => applyTheme(obj, dark));
-      baseline = previous = snapshot();
+      resetSnapshot();
       canvas.requestRenderAll();
     },
     dispose() {

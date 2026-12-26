@@ -15,10 +15,16 @@ async function loadLibrary() {
   } catch {
     toast.error("Could not migrate a saved drawing. The original data is still in browser storage.");
   }
-  for (const item of await library.list()) {
-    try { await recoverDraft(library,item); }
-    catch { toast.error("Could not recover an interrupted save for "+item.name); }
-  }
+  try {
+    const prefix="sketchspark.pending.";
+    const keys=Object.keys(sessionStorage).filter(key=>key.startsWith(prefix));
+    for(const key of keys){
+      const item=await library.get(key.slice(prefix.length));
+      if(!item) continue;
+      try { await recoverDraft(library,item); }
+      catch { toast.error("Could not recover an interrupted save for "+item.name); }
+    }
+  }catch{ /* Session storage can be disabled independently of IndexedDB. */ }
   return library;
 }
 

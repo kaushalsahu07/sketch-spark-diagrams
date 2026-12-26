@@ -53,7 +53,7 @@ export class DrawingGestures {
     let closest: Item | undefined;
     let margin = 10 / ed.view.scale;
     const direct = ed.items.reverse().find(o => {
-      if (o.labelFor) return false;
+      if (o.labelFor || !o.visible) return false;
       if (nodesOnly && !isNode(o)) return false;
       if (!o.containsPoint(p)) {
         if (!nodesOnly) return false;

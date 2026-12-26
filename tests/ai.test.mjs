@@ -75,6 +75,8 @@ test("AI route rejects invalid requests before provider access", async t => {
 });
 
 test("AI proxy forwards the theme, redacts provider errors and limits requests", async t => {
+  let now=Date.UTC(2026,0,1,12,0,59);
+  t.mock.method(Date,"now",()=>now);
   const calls = [];
   const send = await setup(t, async (url, options) => {
     calls.push({url,options});
@@ -90,6 +92,9 @@ test("AI proxy forwards the theme, redacts provider errors and limits requests",
   for (let i=2; i<10; i++) await send(input);
   assert.equal((await send(input)).status,429);
   assert.equal(calls.length,10);
+  now+=1000;
+  assert.equal((await send(input)).status,200);
+  assert.equal(calls.length,11);
 });
 
 test("common overrides in prompts or diagram context never reach providers",async t=>{

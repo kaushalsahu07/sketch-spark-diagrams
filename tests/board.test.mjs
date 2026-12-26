@@ -15,7 +15,17 @@ class Board extends Observable {
     this.objects = this.objects.filter(obj => !items.includes(obj));
     items.forEach(target => this.fire("object:removed", {target}));
   }
-  getObjects() { return this.objects; }
+  getObjects() { return this.objects.slice(); }
+  getActiveObjects(){ return []; }
+  item(index){return this.objects[index];}
+  insertAt(index,...objects){
+    this.objects.splice(index,0,...objects);
+    for(const target of objects) this.fire("object:added",{target});
+  }
+  moveObjectTo(obj,index){
+    this.objects.splice(this.objects.indexOf(obj),1);
+    this.objects.splice(index,0,obj);
+  }
   toJSON() { return { objects: this.objects.filter(obj => !obj.excludeFromExport).map(obj => obj.toObject()) }; }
   discardActiveObject() {}
   requestRenderAll() {}
@@ -152,4 +162,70 @@ test("invalid edits are reverted and never reach storage or undo history",async 
   assert.equal(JSON.parse(storage.get("canvasData")).objects[0].left,0);
   history.undo();
   assert.equal(board.objects.length,0);
+});
+
+function liveBoard(t,count){
+  globalThis.window=new EventTarget();
+  const board=new Board();
+  const objects=Array.from({length:count},(_,i)=>({type:"rect",width:10,height:12,left:i,top:3,nodeId:"id"+i}));
+  const initial=JSON.stringify({objects});
+  const history=boardHistory(board,assert.fail,()=>{},{initial,live:true,save:async()=>{}});
+  t.after(()=>history.dispose());
+  return {board,history,objects};
+}
+
+test("1,500-object board keeps small undo deltas and untouched Fabric instances",async t=>{
+  const {board,history,objects}=liveBoard(t,1500);
+  const unchanged=board.objects[1499];
+  for(let i=1;i<=10;i++){
+    board.objects[0].top+=1;
+    history.commit();
+  }
+  await history.flush();
+  assert.ok(history.historyBytes<10000);
+  let added=0;
+  board.on("object:added",()=>added++);
+  history.remote({put:[{...objects[1],left:222}],remove:[]});
+  assert.equal(added,1);
+  assert.equal(board.objects[1499],unchanged);
+  history.undo();
+  assert.equal(board.objects[0].top,12);
+  assert.equal(board.objects[1].left,222);
+  history.redo();
+  assert.equal(board.objects[0].top,13);
+  assert.equal(board.objects[1499],unchanged);
+});
+
+test("remote edits invalidate overlapping undo and redo without losing unrelated changes",async t=>{
+  const {board,history,objects}=liveBoard(t,3);
+  board.objects[0].top=40;
+  board.objects[1].top=60;
+  history.commit();
+  await history.flush();
+  history.remote({put:[{...objects[0],top:42}],remove:[]});
+  history.undo();
+  await history.flush();
+  assert.deepEqual(board.objects.map(o=>o.top),[42,3,3]);
+  history.remote({put:[],remove:["id1"]});
+  assert.equal(history.canRedo,false);
+  assert.deepEqual(board.objects.map(o=>o.nodeId),["id0","id2"]);
+});
+
+test("incremental history restores z-order on delete, reorder and redo",async t=>{
+  const {board,history}=liveBoard(t,4);
+  const order=()=>board.objects.map(o=>o.nodeId).join(",");
+  board.remove(board.objects[1]);
+  history.commit();
+  board.moveObjectTo(board.objects[2],0);
+  history.commit();
+  history.undo();
+  assert.equal(order(),"id0,id2,id3");
+  history.undo();
+  assert.equal(order(),"id0,id1,id2,id3");
+  history.redo();
+  history.redo();
+  assert.equal(order(),"id3,id0,id2");
+  await history.flush();
+  history.remote({put:[],remove:[],order:["id2","id3","id0"]});
+  assert.equal(order(),"id2,id3,id0");
 });

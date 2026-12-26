@@ -65,6 +65,10 @@
 .board-grid footer div {flex:1;min-width:0}
 .board-grid footer strong {display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-weight:630}
 .board-grid footer button {padding:6px;color:var(--muted);border-radius:7px}
+.board-grid footer .trash-delete {display:flex;align-items:center;gap:4px;color:#bb263e;font-size:13px;font-weight:600}
+.dark .board-grid footer .trash-delete {color:#ff92a1}
+.transfer .trash-confirm {background:#bb263e;border-color:transparent;color:white}
+.transfer .trash-confirm:hover {background:#991e32}
 .board-grid footer [aria-pressed=true] svg {fill:#ffce61;color:#d49012}
 .board-grid small {margin-top:4px;gap:5px}
 .board-grid small svg {height:13px;width:13px}
@@ -133,7 +137,6 @@
 .editor .ed-live {color:#07845e;background:#d9f9ea;gap:5px}
 .peer-pointer {position:absolute;display:flex;align-items:flex-start;transform:translate(-3px,-3px)}
 .peer-pointer span {color:white;border-radius:6px;font:600 12px/18px system-ui;padding:3px 7px;white-space:nowrap;margin:18px 0 0 -5px}
-.shared-description {color:var(--muted);margin:-14px 0 20px}
 .shared-cover {position:relative}
 .room-role {position:absolute;top:10px;left:10px;background:var(--tint);color:var(--violet);border:1px solid var(--line);font-weight:650;font-size:12px;border-radius:20px;padding:3px 10px}
 @media(max-width:590px){.projects nav button {flex-shrink:0}}

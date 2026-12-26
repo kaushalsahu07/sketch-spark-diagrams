@@ -18,7 +18,7 @@ export function applyTheme(obj: fabric.FabricObject, dark: boolean) {
   }
 }
 
-export function createObjects(project: Project, dark: boolean): fabric.FabricObject[] {
+export function createObjects(project: Project, dark: boolean, route=true): fabric.FabricObject[] {
   const result = project.objects.map(({ type, options }) => {
     const { path, points, text, objects, x1, y1, x2, y2, ...props } = options;
     function create(): fabric.FabricObject {
@@ -49,6 +49,6 @@ export function createObjects(project: Project, dark: boolean): fabric.FabricObj
     protect(obj);
     return obj;
   });
-  refreshConnections(result);
+  if(route) refreshConnections(result);
   return result;
 }

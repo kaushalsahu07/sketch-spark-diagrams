@@ -101,10 +101,10 @@ export class Viewport {
     this.canvas.setViewportTransform([z, 0, 0, z, this.canvas.width / 2 - x * z, this.canvas.height / 2 - y * z]);
     this.update();
   }
-  fit() {
+  fit(items=this.canvas.getObjects().filter(o=>o.visible&&!o.excludeFromExport)) {
     const c = this.canvas;
-    const { zoom, x, y } = fit(this.content, c.width, c.height, c.width < 650 ? 60 : 116);
-    c.setViewportTransform(c.size() ? [zoom,0,0,zoom,x,y] : [1,0,0,1,0,0]);
+    const { zoom, x, y } = fit(bounds(items.map(o=>o.getBoundingRect())), c.width, c.height, c.width < 650 ? 60 : 116);
+    c.setViewportTransform(items.length ? [zoom,0,0,zoom,x,y] : [1,0,0,1,0,0]);
     this.update();
   }
   align(alt: boolean) {
@@ -114,7 +114,7 @@ export class Viewport {
     target.setCoords();
     const box = target.getBoundingRect();
     const active = new Set(c.getActiveObjects());
-    const others = this.guides ? c.getObjects().filter(o => !active.has(o) && !o.connection && !o.labelFor).map(o => o.getBoundingRect()) : [];
+    const others = this.guides ? c.getObjects().filter(o => o.visible && !active.has(o) && !o.connection && !o.labelFor).map(o => o.getBoundingRect()) : [];
     const x = guide(box.left, box.width, others.map(b => [b.left, b.width]), 5 / this.scale);
     const y = guide(box.top, box.height, others.map(b => [b.top, b.height]), 5 / this.scale);
     target.set({ left: target.left + (x?.delta ?? (this.snap ? round(box.left) - box.left : 0)),

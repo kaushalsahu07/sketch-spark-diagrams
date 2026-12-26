@@ -4,6 +4,7 @@ import { Clock3, Search, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Library, SharedBoard, RoomDraft } from "@/storage/library";
 import { retryRoomDraft, roomMessage } from "@/features/rooms/lib/session";
+import { BoardGrid } from "./BoardGrid";
 import { Preview } from "@/components/Preview";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
@@ -22,7 +23,7 @@ function RoomCard({room,remove}:{room:SharedBoard;remove:()=>void}){
     async function load(){
       try{
         const response=await fetch("/api/rooms",{method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({action:"read",id,token}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])});
+          body:JSON.stringify({action:"preview",id,token}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])});
         if(response.status===404){setStatus("Room deleted or access unavailable");return;}
         if(!response.ok) throw Error();
         setData((await response.json()).data);
@@ -52,14 +53,13 @@ function RoomCard({room,remove}:{room:SharedBoard;remove:()=>void}){
 export function SharedBoards({library,query}:{library:Library;query:string}){
   const [rooms,setRooms]=useState<SharedBoard[]>();
   const [drafts,setDrafts]=useState<RoomDraft[]>([]);
-  const [privateMode,setPrivateMode]=useState(false);
   const [filter,setFilter]=useState<typeof filters[number]>("All");
   const [sort,setSort]=useState("recent");
   const [removing,setRemoving]=useState<SharedBoard>();
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
-    const refresh=()=>Promise.all([library.sharedBoards(),library.roomDrafts(),library.privateMode()])
-      .then(([rows,pending,privacy])=>{setRooms(rows);setDrafts(pending);setPrivateMode(privacy);setFailed(false);}).catch(()=>setFailed(true));
+    const refresh=()=>Promise.all([library.sharedBoards(),library.roomDrafts()])
+      .then(([rows,pending])=>{setRooms(rows);setDrafts(pending);setFailed(false);}).catch(()=>setFailed(true));
     void refresh();
     window.addEventListener("focus",refresh);
     return ()=>window.removeEventListener("focus",refresh);
@@ -95,11 +95,6 @@ export function SharedBoards({library,query}:{library:Library;query:string}){
     r.name.toLowerCase().includes(search)).sort((a,b)=>sort==="name"?a.name.localeCompare(b.name):
       sort==="old"?a.opened-b.opened:b.opened-a.opened);
   return <>
-    <label className="shared-description">
-      <input type="checkbox" checked={!privateMode} onChange={()=>library.setPrivateMode(!privateMode)
-        .then(()=>setPrivateMode(!privateMode)).catch(()=>toast.error("Could not save this preference."))}/> Remember new room links in this browser
-    </label>
-    {privateMode && <p>Keep your own links. Remove existing shortcuts separately. Unsynced drawings are still saved for recovery.</p>}
     {drafts.map(d=><div className="room-actions" key={d.client}>
       <span>Unsynced · {d.name} · {opened.format(d.modified)}</span>
       {rooms.some(r=>r.id===d.room && r.role!=="reviewer") &&
@@ -113,9 +108,8 @@ export function SharedBoards({library,query}:{library:Library;query:string}){
         <option value="recent">Last opened</option><option value="old">Oldest first</option><option value="name">Name A–Z</option>
       </select>
     </div>
-    <div className="board-grid">
-      {visible.map(room=><RoomCard key={room.id} room={room} remove={()=>setRemoving(room)}/>)}
-    </div>
+    <BoardGrid filter={JSON.stringify([filter,query,sort])} items={visible}
+      render={room=><RoomCard key={room.id} room={room} remove={()=>setRemoving(room)}/>}/>
     {!visible.length && <div className="project-empty">
       {search?<Search/>:<Users/>}
       <strong>{search?"No matching rooms":"No shared boards here yet"}</strong>

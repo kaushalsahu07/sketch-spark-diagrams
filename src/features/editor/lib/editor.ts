@@ -26,6 +26,7 @@ export class Editor {
   route: Route = "straight";
   dark = false;
   panel = false;
+  layers = false;
   started = false;
   hover?: Item;
   landing?: f.Point;
@@ -191,7 +192,27 @@ export class Editor {
   label(value: string) { selection.label(this, value); }
   toggleLock() { selection.toggleLock(this); }
   layer(front: boolean) { selection.layer(this, front); }
-  align(axis: "x" | "y", ratio: number) { selection.align(this, axis, ratio); }
+  align(axis:"x"|"y",ratio:number,reference?:selection.AlignTo){selection.align(this,axis,ratio,reference);}
+  distribute(axis:"x"|"y",gap?:number){selection.distribute(this,axis,gap);}
+  moveLayer(item:Item,index:number){selection.moveLayer(this,item,index);}
+  stepLayer(direction:number){
+    const item=this.single;
+    if(item) this.moveLayer(item,this.items.filter(o=>!o.labelFor).indexOf(item)+direction);
+  }
+  toggleLayers(){
+    this.layers=!this.layers;
+    if(this.layers && window.innerWidth<=920) this.panel=false;
+    this.update();
+  }
+  toggleMap(){
+    this.view.map=!this.view.map;
+    if(this.view.map && window.innerWidth<=920){this.panel=false;this.layers=false;}
+    this.update();
+  }
+  selectAll(){
+    this.setTool("select");
+    this.select(this.items.filter(o=>o.visible && !o.locked && !o.connection && !o.labelFor));
+  }
   group() { selection.group(this); }
 
   copy() { return this.clipboard.copy(this); }
@@ -221,15 +242,24 @@ export class Editor {
       else if (key === "v") this.paste();
       else if (key === "x" && this.copy()) this.remove();
       else if (key === "g") this.group();
-      else if (key === "a") {
-        this.setTool("select");
-        this.select(this.items.filter(o => !o.locked && !o.connection && !o.labelFor));
-      } else return;
+      else if (key === "a") this.selectAll();
+      else if (key === "l" && e.shiftKey) this.toggleLayers();
+      else return;
     } else if (key === " " && !(e.target instanceof HTMLButtonElement)) {
       this.view.space = true;
       this.canvas.setCursor("grab");
     } else if (key === "backspace" || key === "delete") this.remove();
+    else if (key === "f" && e.shiftKey && this.selected.length) this.view.fit(this.selected);
     else if (key === "f") this.view.fit();
+    else if (key === "m") this.toggleMap();
+    else if (e.code==="BracketLeft"||e.code==="BracketRight"){
+      const up=e.code==="BracketRight";
+      if(this.selected.length && !this.selected.some(o=>o.locked)){
+        if(e.shiftKey) this.layer(up);
+        else this.stepLayer(up?1:-1);
+      }
+    }
+    else if(e.shiftKey && (key==="h"||key==="v")) this.distribute(key==="h"?"x":"y");
     else if (key === "g") { this.view.grid = !this.view.grid; this.update(); }
     else if (key === "+" || key === "=" || key === "-") this.view.zoom(this.view.scale * (key === "-" ? .8 : 1.25));
     else if (key.startsWith("arrow") && this.active && !this.single?.locked && !this.single?.connection && !this.single?.labelFor) {

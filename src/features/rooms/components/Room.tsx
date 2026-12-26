@@ -58,7 +58,7 @@ export function Room({path,library,home}:{path:string;library:Library;home:()=>v
           await library.create(room.name,ed?JSON.stringify(ed.canvas.toJSON()):room.data);toast.success("Room copy saved in My boards");
         })}>Save local copy</button>
       </div>
-      <p>Changes save automatically. Keep your link if this browser doesn’t remember rooms.</p>
+      <p>Changes save automatically. Reopen this room from Shared boards.</p>
       {session.recoveryError && <p role="alert">{session.recoveryError}</p>}
       {room.role==="owner" && <>
         <p>Keep this owner URL private. Anyone with an invite link can save a copy. Localhost links work only on this device.</p>

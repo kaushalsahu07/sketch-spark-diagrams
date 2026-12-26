@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import {openDB} from "idb";
 import { Session, retryRoomDraft } from "../src/features/rooms/lib/session.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -150,9 +151,9 @@ test("shared shortcuts survive reopening, keep the strongest role and stay separ
 
 test("shared drafts survive a failed save without storing links, retry clears only acknowledged work",async t=>{
   const lib=await library(t);
-  await lib.setPrivateMode(true);
+  await lib.db.put("metadata",true,"private"); // Legacy opt-out is ignored.
   await lib.rememberRoom({id:"id",token:"private-link",name:"Plan",role:"editor"});
-  assert.deepEqual(await lib.sharedBoards(),[]);
+  assert.equal((await lib.sharedBoards())[0].token,"private-link");
   const session=new Session("id","private-link",()=>{},lib);
   const data=JSON.stringify({objects:[{type:"rect",width:5,height:5,nodeId:"x"}]});
   session.receive({type:"ready",state:{name:"Plan",data:empty,revision:0}});
@@ -203,4 +204,87 @@ test("reopening the library keeps the pending batch and refuses to replay over a
   globalThis.fetch=async()=>Response.json({revision:5});
   await retryRoomDraft(reopened,pending,"new-link");
   assert.deepEqual(await reopened.roomDrafts(),[]);
+});
+
+test("upgrade builds metadata from existing boards and invalidates old thumbnail revisions",async t=>{
+  const name=crypto.randomUUID();
+  const old=await openDB(name,1,{upgrade(db){
+    db.createObjectStore("boards",{keyPath:"id"});
+    db.createObjectStore("metadata");
+    db.createObjectStore("versions",{keyPath:["id","revision"]}).createIndex("byBoard","id");
+  }});
+  const board={id:"a",revision:0,data:drawing(1),modified:1,starred:true,trashed:false,name:"Saved"};
+  await old.add("boards",board);
+  old.close();
+  const lib=await openLibrary(name);
+  t.after(()=>lib.db.close());
+  const [info]=await lib.summaries();
+  assert.equal("data" in info,false);
+  assert.equal(info.name,board.name);
+  assert.equal((await lib.get("a")).data,board.data);
+  const image=new Blob(["thumb"]);
+  await lib.cacheThumbnail("a",0,image);
+  assert.equal((await lib.thumbnail("a",0)).size,5);
+  await lib.update("a",{name:"Renamed",starred:false});
+  await lib.save(info,drawing(2));
+  await lib.cacheThumbnail("a",0,image);
+  assert.equal(await lib.thumbnail("a",0),undefined);
+  const [latest]=await lib.summaries();
+  assert.equal(latest.revision,1);
+  assert.equal(latest.name,"Renamed");
+  assert.equal(latest.starred,false);
+  assert.equal((await lib.versions("a"))[0].data,board.data);
+});
+
+test("custom templates persist separately, rename and delete without changing boards",async t=>{
+  const name=crypto.randomUUID();
+  const lib=await openLibrary(name);
+  const board=await lib.create("Source",drawing(1));
+  const template=await lib.saveTemplate("Reusable",board.data);
+  await lib.save(board,drawing(2));
+  await lib.renameTemplate(template.id,"Updated");
+  lib.db.close();
+  const reopened=await openLibrary(name);
+  t.after(()=>reopened.db.close());
+  const [saved]=await reopened.templates();
+  assert.equal(saved.name,"Updated");
+  assert.equal(saved.data,drawing(1));
+  const copy=await reopened.create(saved.name,saved.data);
+  await reopened.deleteTemplate(saved.id);
+  assert.equal((await reopened.templates()).length,0);
+  assert.equal((await reopened.get(copy.id)).data,drawing(1));
+  assert.equal((await reopened.get(board.id)).data,drawing(2));
+  await assert.rejects(reopened.saveTemplate("Empty",empty));
+  await assert.rejects(reopened.saveTemplate("Invalid",'{"objects":[{"type":"image"}]}'));
+});
+
+test("layer names and visibility survive drawing validation and Fabric round trips",()=>{
+  const objects=[{type:"rect",width:50,height:30,visible:false,layerName:"Request"}];
+  const [rect]=createObjects(readProject({objects}),false);
+  const [copy]=createObjects(readProject({objects:[rect.toObject()]}),true);
+  assert.equal(copy.layerName,"Request");
+  assert.equal(copy.visible,false);
+  const generated=readProject({objects},true).objects[0].options;
+  assert.equal(generated.visible,undefined);
+  assert.equal(generated.layerName,undefined);
+});
+
+test("permanent deletion clears only the trashed board, its versions and thumbnail",async t=>{
+  const lib=await library(t);
+  const keep=await lib.create("Other board");
+  const board=await lib.create("Delete me",drawing(1));
+  await lib.save(board,drawing(2));
+  await lib.cacheThumbnail(board.id,1,new Blob(["thumb"]));
+  await lib.update(board.id,{trashed:true});
+  await lib.update(board.id,{trashed:false});
+  await assert.rejects(lib.deleteTrashedBoard(board.id),/no longer in Trash/);
+  assert.equal((await lib.versions(board.id)).length,1);
+  assert.ok(await lib.thumbnail(board.id,1));
+  await lib.update(board.id,{trashed:true});
+  await lib.deleteTrashedBoard(board.id);
+  assert.equal(await lib.get(board.id),undefined);
+  assert.equal(await lib.thumbnail(board.id,1),undefined);
+  assert.deepEqual(await lib.versions(board.id),[]);
+  assert.deepEqual((await lib.summaries()).map(item=>item.id),[keep.id]);
+  assert.deepEqual(await lib.get(keep.id),keep);
 });

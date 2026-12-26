@@ -39,6 +39,11 @@ export class Session {
   readonly client=crypto.randomUUID();
   author="Guest "+this.client.slice(0,4);
   readonly cursors=new Map<string,Cursor>();
+  private activityListeners=new Set<()=>void>();
+  subscribeActivity(listener:()=>void){
+    this.activityListeners.add(listener);
+    return ()=>{this.activityListeners.delete(listener);};
+  }
   state?:RoomState;
   board:Board;
   store:BoardStore;
@@ -126,7 +131,7 @@ export class Session {
     if(change.put.length || change.remove.length || change.order){
       const selected=ed.history.remote(change);
       if(!selected) return;
-      ed.select(ed.items.filter(o=>selected.has(o.nodeId)&&!o.locked));
+      ed.select(ed.items.filter(o=>selected.has(o.nodeId)&&o.visible&&!o.locked));
     }
     this.applied=this.confirmed=this.latest;
     this.visibleRevision=this.acknowledged=this.state.revision;
@@ -136,7 +141,11 @@ export class Session {
     if(this.error) return;
     if(this.sendingCursor){this.nextCursor=activity;return;}
     this.sendingCursor=true;
-    void request({...this.body("cursor"),...activity,author:this.author.trim()||"Guest"}).catch(()=>{}).finally(()=>{
+    void fetch("/api/rooms/cursor",{
+      method:"POST",headers:{"Content-Type":"application/json"},priority:"low",
+      body:JSON.stringify({...this.body("cursor"),...activity,author:this.author.trim()||"Guest"}),
+      signal:AbortSignal.timeout(2500)
+    }).catch(()=>{}).finally(()=>{
       this.sendingCursor=false;
       const next=this.nextCursor;
       this.nextCursor=undefined;
@@ -147,8 +156,17 @@ export class Session {
     switch(event.type){
       case "ready":{
         this.reconnected=!!this.board;
-        this.state=event.state;
         this.latest=JSON.parse(event.state.data);
+        // A live editor reads the scene directly. Serialize only when the
+        // reviewer preview or a consumer explicitly asks for the drawing.
+        let cached=event.state.data;
+        let source=this.latest;
+        const current=()=>this.latest;
+        this.state={...event.state,get data(){
+          const drawing=current();
+          if(source!==drawing){source=drawing;cached=JSON.stringify(drawing);}
+          return cached;
+        }};
         this.error="";
         this.cursors.clear();
         if(!this.board){
@@ -162,18 +180,20 @@ export class Session {
       }
       case "change":
         this.latest=merge(this.latest,event.change);
-        this.state.data=JSON.stringify(this.latest);
         this.state.revision=event.revision;
         this.dirty=true;
+        if(this.state.role!=="reviewer") return;
         break;
       case "presence":
         this.state.online=event.online;
         if(event.left) this.cursors.delete(event.left);
         break;
       case "cursor":
+        if(this.state.role==="reviewer") return;
         if(event.x===null && !event.selected.length && !event.preview.length) this.cursors.delete(event.client);
         else this.cursors.set(event.client,event);
-        break;
+        for(const listener of this.activityListeners) listener();
+        return;
       case "links": Object.assign(this.state,event.links);break;
       case "comments": this.state.comments=event.comments;break;
       default:return;

@@ -216,3 +216,62 @@ test("session automatically retries disjoint changes but stops a stale replaceme
   assert.equal(result.objects[0].left,120);
   assert.equal(result.objects[1].left,456);
 });
+
+test("the activity route is transient, rate-limited independently and cannot modify drawings",async t=>{
+  const {origin,post,watch}=await setup(t);
+  const {id,owner,edit}=await post(create);
+  const host={id,token:owner,client:"host"},guest={id,token:edit,client:"guest"};
+  const a=await watch(host),b=await watch(guest);
+  const base=JSON.parse((await a()).state.data);
+  await b();await a();
+  const cursor=body=>fetch(origin+"/api/rooms/cursor",{
+    method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(body)
+  });
+  const change={...host,action:"change",revision:0,change:{put:[],remove:[base.objects[0].nodeId]}};
+  assert.equal((await cursor(change)).status,400);
+  for(let i=0;i<25;i++){
+    const res=await cursor({...guest,action:"cursor",author:"Guest",x:i,y:10});
+    assert.equal(res.status,i===24?429:204);
+    if(i<24) assert.equal((await a()).x,i);
+  }
+  assert.equal((await post(change)).revision,1);
+  assert.equal((await b()).type,"change");
+});
+
+test("shared card previews verify access and return drawing data without private links or comments",async t=>{
+  const {post}=await setup(t);
+  const {id,owner,review}=await post(create);
+  const {invites:[guest]}=await post({action:"invite",id,token:owner,name:"Guest",role:"editor"});
+  const preview=token=>post({id,token,action:"preview"});
+  for(const token of [owner,review,guest.token]){
+    const response=await preview(token);
+    assert.equal(response.status,200);
+    assert.deepEqual(Object.keys(response).sort(),["data","revision","status"]);
+  }
+  await post({action:"revoke",id,token:owner,invite:guest.token});
+  assert.equal((await preview(guest.token)).status,404);
+});
+
+test("cursor events notify only the activity layer and burst edits reconcile together",()=>{
+  let updates=0,activity=0,applied=0;
+  const session=new Session("room","edit",()=>updates++);
+  const data=JSON.stringify({objects:[]});
+  session.receive({type:"ready",state:{role:"editor",data,revision:0}});
+  const off=session.subscribeActivity(()=>activity++);
+  session.receive({type:"cursor",client:"other",x:1,y:2,selected:[],preview:[]});
+  off();
+  for(let revision=1;revision<=10;revision++){
+    session.receive({type:"change",revision,change:{put:[{nodeId:"rect",left:revision}],remove:[]}});
+  }
+  assert.equal(activity,1);
+  assert.equal(updates,1);
+  assert.equal(JSON.parse(session.state.data).objects[0].left,10);
+  const ed={items:[],select(){},history:{status:"Live",remote(change){
+    applied++;
+    assert.deepEqual(change.put,[{nodeId:"rect",left:10}]);
+    return new Set();
+  }}};
+  session.reconcile(ed);
+  session.reconcile(ed);
+  assert.equal(applied,1);
+});

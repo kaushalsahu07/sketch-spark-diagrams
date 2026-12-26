@@ -134,3 +134,35 @@
   .ed-zoom .ed-action:nth-child(2) { width:36px }
 }
 @media (max-height:540px) { .ed-welcome {display:none} }
+
+.ed-find kbd {font:500 11px system-ui;color:var(--muted);border:1px solid var(--edge);padding:2px 5px;border-radius:5px}
+.ed-find {padding:0 8px}
+.ed-map {touch-action:none;cursor:grab}
+.ed-map:active {cursor:grabbing}
+.ed-map:focus-visible,.ed-layers :focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+.ed-layers {left:90px;top:84px;width:264px;max-height:calc(100dvh - 170px);padding:12px;z-index:5;align-items:stretch;flex-direction:column;gap:9px}
+.ed-layers input {border:1px solid var(--edge);background:var(--wash);border-radius:8px;padding:7px 9px;min-width:0;font-size:13px}
+.ed-layer-list {overflow:auto;overscroll-behavior:contain;min-height:0;padding:3px}
+.ed-layer-list p,.ed-layers small {font-size:12px;color:var(--muted)}
+.ed-layer {border-radius:9px;padding:4px;margin-bottom:2px}
+.ed-layer:hover {background:var(--wash)}
+.ed-layer[data-selected=true] {background:var(--tint);color:var(--accent)}
+.ed-layer-name {min-width:0;flex:1;text-align:left;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;padding:6px;font-size:13px}
+.ed-layer-name:disabled {opacity:.55;text-decoration:line-through}
+.ed-layer .ed-action {min-width:30px;height:30px}
+.ed-layer svg {width:16px}
+@media(max-width:1160px){.ed-find kbd,.ed-header .ed-save {display:none}.ed-header i{margin:0 3px}}
+@media(max-width:1000px){.ed-brand b,.ed-header .ed-action span,.ed-header i{display:none}.ed-header .ed-export,.ed-header .ed-ai{padding:0 8px;margin:0}}
+@media(max-width:920px){.ed-layers {left:84px;max-height:calc(100dvh - 175px)}}
+@media(max-width:760px){
+  .ed-layers {left:8px;top:64px;max-height:calc(100dvh - 190px);width:min(300px,95vw)}
+  .ed-header .ed-templates,.ed-header .ed-clear,.ed-header .ed-brand {display:none}
+  .ed-header .ed-find,.ed-header .ed-ai,.ed-header .ed-export {padding:0}
+}
+@media(max-width:440px){.ed-header .ed-action {min-width:30px}.ed-header .ed-title {margin:0;padding:2px}}
+@media(prefers-reduced-motion:reduce){.editor * {transition:none!important;animation:none!important}}
+
+@media(min-width:921px){.editor:has(.ed-panel:not(.ed-left)) .ed-map{right:284px}}
+@media(max-width:920px){.editor:has(.ed-panel) .ed-map{display:none}}
+.ed-layers .ed-layer input {width:100%}
+.ed-endpoint:focus-visible {outline:2px solid var(--accent);border-radius:6px}

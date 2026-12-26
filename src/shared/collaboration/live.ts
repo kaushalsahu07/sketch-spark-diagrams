@@ -8,7 +8,7 @@ const index = (drawing:Drawing) => new Map(drawing.objects.map(o=>[o.nodeId,o]))
 export function difference(before:Drawing, after:Drawing):Change {
   const old=index(before), next=index(after);
   const remove=ids(before).filter(id=>!next.has(id));
-  const put=after.objects.filter(o=>JSON.stringify(old.get(o.nodeId))!==JSON.stringify(o));
+  const put=after.objects.filter(o=>old.get(o.nodeId)!==o && JSON.stringify(old.get(o.nodeId))!==JSON.stringify(o));
   // Appending a new shape must not reorder concurrent additions.
   const order=ids(after);
   const natural=[...ids(before).filter(id=>next.has(id)),...order.filter(id=>!old.has(id))];
@@ -30,6 +30,7 @@ export function merge(base:Drawing,{put,remove,order}:Change):Drawing {
 // Apply a local edit only if its targets still match the editor's snapshot.
 // An identical result can be a successful write whose response was lost.
 export function rebaseChange(base:Drawing,current:Drawing,change:Change):Change {
+  if(base===current) return change;
   const before=index(base), after=index(current);
   const desired=index(merge(base,change));
   const conflict=()=>{throw Error("Another editor changed this selection. Save a local copy and reopen the room.");};

@@ -27,7 +27,15 @@ export function Toolbar({ ed }: { ed: Editor }) {
   const Shape = icons[shape ? ed.tool : "rectangle"];
   const button = (t: Tool) => <Action label={title(t) + " (" + keys[t].toUpperCase() + ")"} icon={icons[t]}
     active={ed.tool === t} onClick={() => ed.setTool(t)} />;
-  return <div className="ed-dock ed-float" role="toolbar" aria-label="Drawing tools">
+  return <div className="ed-dock ed-float" role="toolbar" aria-label="Drawing tools" onKeyDown={e=>{
+    if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End"].includes(e.key)) return;
+    const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+    const index=buttons.indexOf(e.target as HTMLButtonElement);
+    if(index<0) return;
+    e.preventDefault();
+    const delta=e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:1;
+    buttons[e.key==="Home"?0:e.key==="End"?buttons.length-1:(index+delta+buttons.length)%buttons.length].focus();
+  }}>
     {button("select")}{button("hand")}<i />
     <DropdownMenu>
       <DropdownMenuTrigger className="ed-action" aria-label="Shapes" title="Shapes" aria-pressed={shape}>
@@ -40,26 +48,46 @@ export function Toolbar({ ed }: { ed: Editor }) {
       </DropdownMenuContent>
     </DropdownMenu>
     {button("arrow")}{button("line")}{button("draw")}{button("text")}{button("eraser")}
-    <i/><Action label="Properties" active={ed.panel} icon={SlidersHorizontal} onClick={() => {ed.panel = !ed.panel; ed.update();}}/>
+    <i/><Action label="Properties" active={ed.panel} icon={SlidersHorizontal} onClick={() => {ed.panel = !ed.panel; if(ed.panel && window.innerWidth<=920){ed.layers=false;ed.view.map=false;} ed.update();}}/>
   </div>;
 }
 
 function MiniMap({ ed }: { ed: Editor }) {
   const view = ed.view, scene = view.scene;
-  const boxes = ed.items.map(o => o.getBoundingRect());
-  const area = bounds([...boxes, scene]);
+  const boxes = ed.items.filter(o=>o.visible&&!o.labelFor).map(o => o.getBoundingRect());
+  const [frozen,freeze]=useState<ReturnType<typeof bounds>>();
+  const area = frozen??bounds([...boxes, scene]);
   const z = Math.min(156 / area.width, 88 / area.height);
   const x = 86 - (area.left + area.width/2)*z, y = 52 - (area.top + area.height/2)*z;
-  return <svg className="ed-map ed-float" width="172" height="104" aria-label="Minimap" onPointerDown={e => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    view.center({x:(e.clientX - rect.left - x)/z, y:(e.clientY - rect.top - y)/z});
-  }}>
+  const move=(e:React.PointerEvent<SVGSVGElement>)=>{
+    const rect=e.currentTarget.getBoundingClientRect();
+    view.center({x:((e.clientX-rect.left)*172/rect.width-x)/z,y:((e.clientY-rect.top)*104/rect.height-y)/z});
+  };
+  return <svg className="ed-map ed-float" width="172" height="104" viewBox="0 0 172 104" tabIndex={0}
+    role="group" aria-label="Minimap" aria-description="Drag to pan. Use arrow keys to move, plus and minus to zoom, or Enter to fit."
+    onPointerDown={e=>{
+      if(!e.isPrimary||e.button!==0) return;
+      e.currentTarget.setPointerCapture(e.pointerId);freeze(area);move(e);
+    }} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)) move(e);}}
+    onLostPointerCapture={()=>freeze(undefined)}
+    onKeyDown={e=>{
+      if(!e.key.startsWith("Arrow")&&e.key!=="Enter") return;
+      e.preventDefault();e.stopPropagation();
+      if(e.key==="Enter") return view.fit();
+      const step=e.shiftKey ? .5 : .1;
+      view.center({x:scene.left+scene.width*(.5+(e.key==="ArrowRight"?step:e.key==="ArrowLeft"?-step:0)),
+        y:scene.top+scene.height*(.5+(e.key==="ArrowDown"?step:e.key==="ArrowUp"?-step:0))});
+    }}>
+    <title>Drag to navigate · Arrow keys to pan · Enter to fit</title>
     {boxes.map((o,i) => <rect key={i} x={x+o.left*z} y={y+o.top*z} width={Math.max(2,o.width*z)} height={Math.max(2,o.height*z)} fill="currentColor" opacity=".38"/>)}
     <rect x={x+scene.left*z} y={y+scene.top*z} width={scene.width*z} height={scene.height*z} fill="#7458ff18" stroke="#7458ff"/>
   </svg>;
 }
 
 const shortcuts = [
+  ["Command palette","Ctrl K"],["Layers","Ctrl Shift L"],["Minimap","M"],["Zoom to selection","Shift F"],
+  ["Move layer down / up","[ / ]"],["Send to back / bring to front","Shift [ / ]"],
+  ["Distribute horizontally / vertically","Shift H / V"],["Navigate toolbar","Arrow keys"],["Move / remove focused bend","Arrows / Delete"],["Keyboard shortcuts","?"],
   ["Select / pan","V / H"],["Draw / erase","P / E"],["Rectangle / circle / diamond","R / C / D"],
   ["Text / arrow / line","T / A / L"],["Move around","Space + drag"],["Zoom / fit","Wheel / F"],
   ["Toggle grid / bypass snap","G / Hold Alt"],["Constrain shape or line","Hold Shift"],["Multi-select","Shift + click"],
@@ -68,8 +96,7 @@ const shortcuts = [
   ["Group or ungroup","Ctrl G"],["Delete / cancel","Delete / Esc"],
 ];
 
-export function Navigation({ ed }: { ed: Editor }) {
-  const [help, setHelp] = useState(false);
+export function Navigation({ed,help,onHelp}:{ed:Editor;help:boolean;onHelp:(open:boolean)=>void}) {
   const v = ed.view;
   const toggle = (k: "grid" | "guides" | "snap" | "map") => { v[k] = !v[k]; ed.update(); };
   return <>
@@ -84,10 +111,10 @@ export function Navigation({ ed }: { ed: Editor }) {
       <Action label="Show grid (G)" icon={Grid2X2} active={v.grid} onClick={() => toggle("grid")}/>
       <Action label="Snap to grid" icon={Magnet} active={v.snap} onClick={() => toggle("snap")}/>
       <Action label="Alignment guides" icon={AlignVerticalJustifyCenter} active={v.guides} onClick={() => toggle("guides")}/>
-      <Action label="Minimap" icon={Map} active={v.map} onClick={() => toggle("map")}/>
-      <i/><Action label="Keyboard shortcuts" icon={CircleHelp} onClick={() => setHelp(true)}/>
+      <Action label="Minimap" icon={Map} active={v.map} onClick={() => ed.toggleMap()}/>
+      <i/><Action label="Keyboard shortcuts" icon={CircleHelp} onClick={() => onHelp(true)}/>
     </div>
-    <Dialog open={help} onOpenChange={setHelp}><DialogContent className="max-h-[85dvh] overflow-auto rounded-2xl">
+    <Dialog open={help} onOpenChange={onHelp}><DialogContent className="max-h-[85dvh] overflow-auto rounded-2xl">
       <DialogTitle>Keyboard shortcuts</DialogTitle><DialogDescription>On Mac, use Command in place of Ctrl.</DialogDescription>
       <div>{shortcuts.map(([label, key]) => <div key={label} className="flex justify-between gap-2 border-b py-2 text-sm">
         {label}<kbd className="text-xs font-medium text-muted-foreground">{key}</kbd></div>)}</div>

@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Path, Point, Rect } from "fabric";
+import {movementPreview} from "../src/features/rooms/lib/activity.ts";
+import { ActiveSelection, Path, Point, Rect } from "fabric";
 import { DrawingGestures } from "../src/features/editor/lib/gestures.ts";
 import { EditorClipboard } from "../src/features/editor/lib/clipboard.ts";
-import { align, group, remove } from "../src/features/editor/lib/selection.ts";
+import { align, distribute, moveLayer, group, remove } from "../src/features/editor/lib/selection.ts";
 
 function workspace(...items) {
   return {
@@ -105,4 +106,68 @@ test("clipboard and shape creation stop at the board limit before inserting",()=
   gestures.down({scenePoint:new Point(10,20),e:{button:0}});
   assert.equal(ed.tool,"select");
   assert.equal(ed.commits,0);
+});
+
+test("movement previews serialize selected objects and labels in scene coordinates only",()=>{
+  const a=new Rect({width:12,height:10,left:10,top:12,nodeId:"a"});
+  const b=new Rect({width:10,height:10,left:60,top:12,nodeId:"b"});
+  const label=new Rect({width:2,height:3,nodeId:"label",labelFor:"a"});
+  const selection=new ActiveSelection([a,b]);
+  selection.left+=50;
+  const before=a.toObject();
+  const unrelated={nodeId:"other",toObject:assert.fail};
+  const result=movementPreview([a,b,label,unrelated],new Set(["a","b"]));
+  assert.equal(result.length,3);
+  assert.equal(result[0].left,60);
+  assert.equal(result[1].left,110);
+  assert.deepEqual(a.toObject(),before);
+});
+
+test("distribution uses edge gaps for unequal widths, retains selection and supports custom vertical spacing",()=>{
+  const a=new Rect({left:10,top:5,width:10,height:10,strokeWidth:0});
+  const b=new Rect({left:24,top:40,width:30,height:20,strokeWidth:0});
+  const c=new Rect({left:110,top:90,width:20,height:10,strokeWidth:0});
+  const ed=workspace(a,b,c);
+  ed.select([b,c,a]);
+  distribute(ed,"x");
+  assert.deepEqual(ed.items.map(o=>o.left),[10,50,110]);
+  distribute(ed,"y",12);
+  assert.deepEqual(ed.items.map(o=>o.top),[5,27,59]);
+  assert.deepEqual(ed.selected,[b,c,a]);
+  distribute(ed,"x",-10);
+  a.locked=true;
+  distribute(ed,"y");
+  align(ed,"x",0);
+  assert.equal(ed.commits,2);
+});
+
+test("aligning to a back layer or the viewport keeps the correct reference",()=>{
+  const a=new Rect({left:50,top:0,width:20,height:10,strokeWidth:0});
+  const b=new Rect({left:0,top:40,width:30,height:20,strokeWidth:0});
+  const ed=workspace(a,b);
+  ed.view.scene={left:0,top:100,width:200,height:200};
+  ed.select([b,a]);
+  align(ed,"x",1,"backmost");
+  assert.deepEqual([a.left,b.left],[50,40]);
+  align(ed,"y",.5,"viewport");
+  assert.deepEqual([a.top,b.top],[170,210]);
+});
+
+test("layer stepping keeps the associated label on top and ignores locked layers",()=>{
+  const a=new Rect({nodeId:"a"}),b=new Rect({nodeId:"b"}),c=new Rect({nodeId:"c"});
+  const label=new Rect({labelFor:"a"});
+  const ed=workspace(a,b,c,label);
+  ed.canvas.moveObjectTo=(item,index)=>{
+    ed.items.splice(ed.items.indexOf(item),1);
+    ed.items.splice(index,0,item);
+  };
+  ed.select([a]);
+  moveLayer(ed,a,1);
+  assert.deepEqual(ed.items,[b,a,label,c]);
+  moveLayer(ed,a,2);
+  assert.deepEqual(ed.items,[b,c,a,label]);
+  a.locked=true;
+  moveLayer(ed,a,0);
+  assert.equal(ed.commits,2);
+  assert.equal(ed.single,a);
 });
