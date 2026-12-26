@@ -1,3 +1,4 @@
+import {apiFetch} from "../../../cloud/api.ts";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Sparkles,Send,LoaderCircle} from "lucide-react";
 import {FabricText} from "fabric";
@@ -66,7 +67,7 @@ export function AIAssistant({ed,onClose,stale}:Props){
       const items:{text?:string}[]=flow?JSON.parse(flow.data).objects:targets;
       const labels=items.flatMap(o=>o.text?[o.text]:[]);
       setReview(await simplifyLabels(labels,async unknown=>{
-        const res=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},
+        const res=await apiFetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},
           body:JSON.stringify({mode:"labels",labels:unknown}),
           signal:AbortSignal.any([controller.current.signal,AbortSignal.timeout(50000)])});
         if(!res.ok) throw Error(res.status===422?"AI label request blocked.":"AI unavailable. Local suggestions are still available.");
@@ -104,7 +105,7 @@ export function AIAssistant({ed,onClose,stale}:Props){
     setBusy(true);
     controller.current=new AbortController();
     try{
-      const res=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},
+      const res=await apiFetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({mode:"generate",prompt:prompt.trim(),theme,context,kind,level}),
         signal:AbortSignal.any([controller.current.signal,AbortSignal.timeout(50000)])});
       if(!res.ok) throw Error(res.status===503?"Configure Gemini on the server to enable AI. Auto-layout works locally.":

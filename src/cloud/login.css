@@ -1,0 +1,11 @@
+.cloud-login{display:grid;place-items:center;min-height:100dvh;background:#f4f5fa;color:#192338;padding:20px}
+.cloud-login form{display:grid;gap:18px;background:white;border:1px solid #dde1ed;border-radius:18px;padding:clamp(24px,5vw,40px);width:min(410px,100%);box-shadow:0 12px 42px #202f5110}
+.cloud-login strong{color:#6543ce;letter-spacing:-.03em}
+.cloud-login h1{font-size:24px;font-weight:650;letter-spacing:-.04em;line-height:1.2}
+.cloud-login label{display:grid;gap:6px;font-weight:500;font-size:14px}
+.cloud-login input,.cloud-login button{border-radius:9px;padding:11px 14px;font-size:16px}
+.cloud-login input{border:1px solid #c8cfdf;outline-color:#6543ce}
+.cloud-login button{color:white;background:#623ac9;font-weight:600}
+.cloud-login button:disabled{opacity:.7}
+.cloud-login p{font-size:14px;color:#586478}
+.cloud-login [role=alert]{color:#b32134}

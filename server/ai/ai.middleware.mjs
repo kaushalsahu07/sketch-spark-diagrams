@@ -79,7 +79,7 @@ export function createAI(env, request = fetch, reserve) {
     } catch { return send(400, 'Invalid AI request'); }
     if(suspicious(input.prompt)||suspicious(input.context)||suspicious(input.prompt+" "+input.context)) return send(422,'Request blocked.');
     try {
-      if(env.GEMINI_API_KEY && reserve && !reserve("ai",ip,limit(env.AI_PER_USER_DAY,100),limit(env.AI_PER_DAY,500)))
+      if(env.GEMINI_API_KEY && reserve && !await reserve("ai",ip,limit(env.AI_PER_USER_DAY,100),limit(env.AI_PER_DAY,500)))
         return send(429,"Daily AI request limit reached.");
       const [status,text]=await generate(env,input,request);
       if(status!==200) return send(status,text);

@@ -7,11 +7,13 @@ import { Room } from "@/features/rooms/components/Room";
 import { recoverDraft } from "@/storage/board-session";
 import { openLibrary, type Library, type Board } from "@/storage/library";
 import "@/features/dashboard/projects.css";
+import {accountId} from "@/cloud/api";
 
 async function loadLibrary() {
-  const library=await openLibrary();
+  const account=accountId();
+  const library=await openLibrary(account?"sketchspark-projects-"+account:undefined);
   try {
-    await library.migrate(localStorage);
+    if(!account) await library.migrate(localStorage);
   } catch {
     toast.error("Could not migrate a saved drawing. The original data is still in browser storage.");
   }

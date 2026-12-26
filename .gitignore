@@ -26,3 +26,7 @@ dist-ssr
 .env.*
 !.env.example
 rooms.sqlite*
+.wrangler/
+.dev.vars*
+.vercel/
+cloud/wrangler.production.jsonc

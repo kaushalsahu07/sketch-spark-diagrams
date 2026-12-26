@@ -16,6 +16,18 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [react(), {
     name: "sketchspark-api",
+    configResolved(config) {
+      const env=config.env;
+      const key=env.SKETCH_PUBLIC_SUPABASE_KEY;
+      if(key && !key.startsWith("sb_publishable_")) throw Error("Use only a Supabase publishable key in the frontend.");
+      if(mode!=="cloud")return;
+      for(const name of ["SKETCH_PUBLIC_API_ORIGIN","SKETCH_PUBLIC_SUPABASE_URL"]){
+        const url=env[name];
+        if(!url?.startsWith("https://") || URL.parse(url)?.origin!==url)
+          throw Error(name+" must be an HTTPS origin without a trailing slash.");
+      }
+      if(!key)throw Error("Missing SKETCH_PUBLIC_SUPABASE_KEY.");
+    },
     configureServer(server) {
       const rooms=createRooms(loadEnv(mode, process.cwd(), ""));
       server.middlewares.use(rooms);

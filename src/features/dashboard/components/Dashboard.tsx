@@ -1,3 +1,4 @@
+import {cloudEnabled,getClient} from "@/cloud/api";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Clock3, Copy, Files, History, LayoutGrid, LayoutTemplate, Moon, MoreHorizontal,
   Pencil, Plus, RotateCcw, Search, Star, Sun, Trash2, Upload, HardDrive, FolderOpen } from "lucide-react";
@@ -141,6 +142,11 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
     </aside>
     <section className="workspace">
       <header>
+        {cloudEnabled && <button className="project-btn" onClick={async()=>{
+          const {auth}=await getClient();
+          const {error}=await auth.signOut({scope:"local"});
+          if(error)toast.error("Could not sign out. Try again.");
+        }}>Sign out</button>}
         <label className="project-search"><Search/><input aria-label="Search" type="search" value={query} placeholder={gallery?"Search templates":"Search boards"}
           onChange={e=>setQuery(e.target.value)}/></label>
         <button className="project-btn theme-toggle" onClick={toggleTheme} aria-label="Toggle theme"><ThemeIcon/></button>

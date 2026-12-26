@@ -1,0 +1,88 @@
+// Exercise the bundled Worker in workerd, with an ephemeral Supabase-style issuer.
+import {Miniflare,convertV4MiniflareOptions} from "miniflare";
+import {exportJWK,generateKeyPair,SignJWT} from "jose";
+import {readFile,mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import assert from "node:assert/strict";
+
+const origin="https://boards.example.com",project="https://auth.example.com";
+const {privateKey,publicKey}=await generateKeyPair("ES256");
+const jwk={...await exportJWK(publicKey),alg:"ES256",kid:"smoke"};
+const sign=(user,role="authenticated")=>new SignJWT({role})
+  .setProtectedHeader({alg:"ES256",kid:jwk.kid}).setIssuer(project+"/auth/v1")
+  .setSubject(user).setAudience("authenticated").setExpirationTime("5m").sign(privateKey);
+const host=await sign("host"),guest=await sign("guest");
+const data=await mkdtemp(join(tmpdir(),"sketch-cloud-"));
+const start=()=>new Miniflare(convertV4MiniflareOptions({
+  modules:true,scriptPath:"cloud/.wrangler/build/worker.js",compatibilityDate:"2025-11-01",
+  compatibilityFlags:["nodejs_compat"],durableObjects:{ROOMS:{className:"Room",useSQLite:true}},
+  d1Databases:["DB"],resourcePersistencePath:data,bindings:{APP_ORIGIN:origin,SUPABASE_URL:project,ROOMS_PER_USER_DAY:"1"},
+  outboundService:request=>{
+    assert.equal(request.url,project+"/auth/v1/.well-known/jwks.json");
+    return Response.json({keys:[jwk]});
+  }
+}));
+let mf=start();
+async function post(body,status=200,bearer=host,path="/api/rooms",source=origin){
+  const res=await mf.dispatchFetch("https://worker.example.com"+path,{
+    method:"POST",body:JSON.stringify(body),headers:{origin:source,authorization:"Bearer "+bearer,
+      "content-type":"application/json","x-user":"untrusted"},signal:AbortSignal.timeout(8000)
+  });
+  assert.equal(res.status,status,body.action+" returned "+res.status);
+  if(body.action==="watch")return res.body.pipeThrough(new TextDecoderStream()).getReader();
+  const text=await res.text();
+  return text && JSON.parse(text);
+}
+try {
+  const db=await mf.getD1Database("DB");
+  for(const sql of (await readFile("cloud/migrations/0001_rooms.sql","utf8")).split(";")){
+    if(sql.trim())await db.prepare(sql).run();
+  }
+  const create={action:"create",name:"Pilot",data:'{"objects":[]}'};
+  const preflight=await mf.dispatchFetch("https://worker.example.com/api/rooms",{
+    method:"OPTIONS",headers:{origin,"Access-Control-Request-Method":"POST"}
+  });
+  assert.equal(preflight.status,204);
+  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"),origin);
+  await post({mode:"labels",labels:["Test label"]},503,host,"/api/ai");
+  await post(create,403,host,"/api/rooms","https://wrong.example.com");
+  await post(create,401,"invalid");
+  await post(create,401,await sign("anon","anon"));
+  const {id,owner,edit,review}=await post(create,201);
+  await post(create,429);
+  await post(create,201,guest);
+  const watch={action:"watch",id,client:"editor",token:edit};
+  const reader=await post(watch,200,guest);
+  const event=async()=>JSON.parse((await reader.read()).value.trim());
+  assert.equal((await event()).state.role,"editor");
+  const cursor={...watch,action:"cursor",x:10,y:20,author:"Guest"};
+  await post(cursor,403,host,"/api/rooms/cursor");
+  await post(cursor,204,guest,"/api/rooms/cursor");
+  const change={action:"change",id,token:owner,revision:0,change:{
+    put:[{nodeId:"shape",type:"rect",width:50,height:50,left:120,top:200}],remove:[]}};
+  await post({...change,token:review},403,guest);
+  await post(change);
+  assert.equal((await event()).revision,1);
+  await post(change,409);
+  await post({action:"comment",id,token:review,author:"Reviewer",text:"Approved"},200,guest);
+  assert.equal((await event()).comments[0].text,"Approved");
+  await reader.cancel();
+  const links=await post({action:"invite",id,token:owner,name:"Temporary",role:"editor"});
+  const invite=links.invites[0].token;
+  assert.equal((await post({action:"read",id,token:invite})).role,"editor");
+  await post({action:"revoke",id,token:owner,invite});
+  await post({action:"read",id,token:invite},404);
+  await mf.dispose();
+  mf=start();
+  const saved=await post({action:"read",id,token:review},200,guest);
+  assert.equal(saved.revision,1);
+  assert.equal(JSON.parse(saved.data).objects[0].left,120);
+  assert.equal(saved.comments[0].text,"Approved");
+  await post({action:"end",id,token:owner});
+  await post({action:"read",id,token:edit},404);
+  console.log("Cloud auth, quotas, room access, live edits, D1 restart and deletion passed.");
+} finally {
+  await mf.dispose();
+  await rm(data,{recursive:true,force:true,maxRetries:3});
+}

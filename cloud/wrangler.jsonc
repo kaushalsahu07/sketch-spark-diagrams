@@ -1,0 +1,16 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "sketchspark-api",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "APP_ORIGIN": "http://127.0.0.1:8080",
+    "SUPABASE_URL": "https://replace-me.supabase.co"
+  },
+  "d1_databases": [
+    {"binding":"DB","database_name":"sketchspark","database_id":"00000000-0000-0000-0000-000000000000","migrations_dir":"migrations"}
+  ],
+  "durable_objects": {"bindings":[{"name":"ROOMS","class_name":"Room"}]},
+  "migrations": [{"tag":"v1","new_sqlite_classes":["Room"]}]
+}

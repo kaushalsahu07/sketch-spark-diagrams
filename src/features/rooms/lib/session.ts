@@ -1,3 +1,4 @@
+import {apiFetch} from "../../../cloud/api.ts";
 import { difference, merge, rebaseChange, type Change, type Drawing } from "../../../shared/collaboration/live";
 import type { Editor } from "../../editor/lib/editor";
 import type { Board, Library, RoomDraft } from "../../../storage/library";
@@ -5,18 +6,19 @@ import type { BoardStore } from "../../editor/lib/history";
 
 export type Links={edit:string;review:string;invites:{token:string;role:"editor"|"reviewer";label:string}[]};
 export type RoomState=Partial<Links> & {
-  name:string; revision:number; data:string; online:number;
+  name:string; revision:number; data:string; online:number; editors?:number;
   role:"owner"|"editor"|"reviewer";
   comments:{author:string;text:string;time:number}[];
 };
-type Activity={x:number|null;y:number|null;selected:string[];preview:unknown[]};
-type Cursor=Activity & {client:string;author:string};
-type Event = {type:"ready";state:RoomState} | {type:"presence";left?:string;online:number}
+export type Activity={x:number|null;y:number|null;selected:string[];preview:unknown[];
+  view?:[number,number,number];typing?:boolean;glideMs?:number};
+export type Cursor=Activity & {client:string;author:string;receivedAt?:number};
+type Event = {type:"ready";state:RoomState} | {type:"presence";left?:string;online:number;editors?:number}
   | {type:"links";links:Links} | {type:"comments";comments:RoomState["comments"]} | {type:"change";change:Change;revision:number}
   | {type:"cursor"} & Cursor | {type:"ping"|"ended"};
 
 function post(body:object,signal:AbortSignal){
-  return fetch("/api/rooms",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal});
+  return apiFetch("/api/rooms",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal});
 }
 export const roomMessage=(error:unknown)=>error instanceof Error?error.message:"Could not reach the room.";
 
@@ -38,6 +40,11 @@ export async function retryRoomDraft(library:Library,draft:RoomDraft,token:strin
 export class Session {
   readonly client=crypto.randomUUID();
   author="Guest "+this.client.slice(0,4);
+  hidePointers=false;
+  following="";
+  get editors(){return this.state?.editors??this.state?.online??0;}
+  setFollowing(client:string){this.following=client;this.update();}
+  togglePointers(){this.hidePointers=!this.hidePointers;this.update();}
   readonly cursors=new Map<string,Cursor>();
   private activityListeners=new Set<()=>void>();
   subscribeActivity(listener:()=>void){
@@ -137,11 +144,18 @@ export class Session {
     this.visibleRevision=this.acknowledged=this.state.revision;
     this.dirty=false;
   }
+  // Refresh only an already queued free move, without scheduling a request.
+  refreshQueuedPointer(x:number,y:number){
+    if(this.nextCursor?.glideMs){
+      this.nextCursor.x=x;
+      this.nextCursor.y=y;
+    }
+  }
   cursor(activity:Activity){
-    if(this.error) return;
+    if(this.error || this.ended || this.editors<2 || this.state.role==="reviewer") return;
     if(this.sendingCursor){this.nextCursor=activity;return;}
     this.sendingCursor=true;
-    void fetch("/api/rooms/cursor",{
+    void apiFetch("/api/rooms/cursor",{
       method:"POST",headers:{"Content-Type":"application/json"},priority:"low",
       body:JSON.stringify({...this.body("cursor"),...activity,author:this.author.trim()||"Guest"}),
       signal:AbortSignal.timeout(2500)
@@ -186,12 +200,18 @@ export class Session {
         break;
       case "presence":
         this.state.online=event.online;
+        this.state.editors=event.editors;
+        if(this.editors<2) this.nextCursor=undefined;
+        if(event.left===this.following) this.following="";
         if(event.left) this.cursors.delete(event.left);
         break;
       case "cursor":
         if(this.state.role==="reviewer") return;
-        if(event.x===null && !event.selected.length && !event.preview.length) this.cursors.delete(event.client);
-        else this.cursors.set(event.client,event);
+        if(!event.view && event.x===null && !event.selected.length && !event.preview.length){
+          this.cursors.delete(event.client);
+          if(this.following===event.client) this.setFollowing("");
+        }
+        else this.cursors.set(event.client,{...event,receivedAt:performance.now()});
         for(const listener of this.activityListeners) listener();
         return;
       case "links": Object.assign(this.state,event.links);break;
@@ -237,6 +257,8 @@ export class Session {
         controller.abort();
         if(!stopped){
           this.cursors.clear();
+          this.following="";
+          this.nextCursor=undefined;
           this.ended=ended;
           this.error=ended?"Room ended or link invalid":"Reconnecting…";
           this.update();
@@ -245,6 +267,6 @@ export class Session {
       }
     };
     void connect();
-    return ()=>{window.removeEventListener("online",resume);stopped=true;clearTimeout(retry);controller.abort();};
+    return ()=>{window.removeEventListener("online",resume);stopped=true;this.nextCursor=undefined;clearTimeout(retry);controller.abort();};
   }
 }

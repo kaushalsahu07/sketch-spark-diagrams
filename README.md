@@ -49,6 +49,8 @@ Mermaid import supports a subset of graph and flowchart syntax with TD, TB, BT, 
 Choose Share and Start room to upload a working copy of up to 1 MB. Shared boards automatically remembers rooms created or joined in this browser. Open an older invitation once to add it. Share only the reviewer or editor link. Anyone holding a link has its permissions, including saving a local copy. Display names are self-reported.
 
 - Editors and owners enter a live canvas. Open the people button to copy invite links as owner, change your display name, comment or save a local copy. Reviewers see the live preview and can comment. The count includes all connected tabs. Rooms retain the last 100 comments.
+- Open **Room and comments** to hide other cursors locally or follow an editor’s viewport. Click the canvas, use the wheel or choose Stop following to take control again. Arrows at the edge show off-screen pointers. Cursor positions, view centers, zoom and text-editing status are transient and visible to other editors. Pointers fade after five seconds. Reduced-motion settings disable interpolation.
+- Free cursor movement sends samples about every 150 ms, or 120 ms during fast motion, with longer intervals above three editors. While a request is in flight, queued free moves use the latest coordinates. The remote pointer interpolates between updates and can estimate up to 20 screen pixels ahead, or up to 72 pixels after two consistent steps at least 200 ms apart. A final exact position settles the pointer when movement stops. Drawing and dragging retain their separate 6 updates per second target, reduced above four editors. Selections and gesture completion flush promptly. Hidden tabs clear their presence once and pause cursor traffic. A lone editor sends no cursor traffic, even with reviewers present.
 - Edits sync automatically. Clients send a required revision with each change. Independent objects merge automatically. When the same object changes or disappears, the stale edit stops and you can keep a local copy. Reopen AI previews if the room changes. Refresh old editor tabs after upgrading the server.
 - Wait for Live before closing. Transient failures retry while the room is open. After a reload, Shared boards offers Retry sync if the saved link still permits editing and the original revision matches. Recover local copy preserves the drawing separately when the room has changed. Drafts use IndexedDB and contain no room tokens.
 - Owners can replace either shared link under Manage access or create up to 50 named, individually revocable links. Replacing a shared link disconnects its users. Named links remain independent. Links grant access to anyone who has them. Keep the owner URL private.
@@ -76,7 +78,11 @@ The browser sends prompts and theme to /api/ai. Generating from scratch sends no
 
 The server separates instructions from reference data, filters common prompt overrides and validates diagram output. Models have no tools or direct board access. Filters can miss attacks or reject legitimate wording. Review shared diagram labels before sending them and inspect previews before applying changes.
 
-## Production
+## Cloud deployment
+
+See the [cloud deployment guide](cloud/README.md) for Vercel, Supabase Auth, Cloudflare Workers, Durable Objects and D1. Run `npm run test:cloud` for a local simulation using temporary data and test signing keys. Cloud users sign in before opening a room link. Board roles still come from the link.
+
+## Local Node build
 
 ```sh
 npm run build

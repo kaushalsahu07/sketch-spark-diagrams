@@ -275,3 +275,63 @@ test("cursor events notify only the activity layer and burst edits reconcile tog
   session.reconcile(ed);
   assert.equal(applied,1);
 });
+
+test("three simultaneous editors receive each other's free moves and exact drag previews",async t=>{
+  const {origin,post,watch}=await setup(t);
+  const {id,owner,edit}=await post(create);
+  const peers=[];
+  for(const client of ["host","blue","green"]){
+    const body={id,client,token:client==="host"?owner:edit};
+    const read=await watch(body);
+    const {state}=await read();
+    for(const peer of peers) assert.equal((await peer.read()).type,"presence");
+    peers.push({body,read,shape:JSON.parse(state.data).objects.find(o=>o.nodeId==="node_A")});
+  }
+  for(const glideMs of [150,150,0,undefined]){
+    const moves=peers.map(({body,shape},i)=>({...body,action:"cursor",author:body.client,
+      x:100+i,y:50,glideMs,preview:glideMs===undefined?[{...shape,left:100+i}]:[]}));
+    await Promise.all(moves.map(async move=>{
+      const response=await fetch(origin+"/api/rooms/cursor",{method:"POST",
+        headers:{origin,"content-type":"application/json"},body:JSON.stringify(move)});
+      assert.equal(response.status,204);
+    }));
+    for(const {body,read} of peers){
+      const received=[await read(),await read()];
+      for(const move of moves.filter(m=>m.client!==body.client)){
+        const event=received.find(e=>e.client===move.client);
+        assert.equal(event.x,move.x);
+        assert.equal(event.glideMs,glideMs);
+        assert.deepEqual(event.preview,move.preview);
+      }
+    }
+  }
+});
+
+test("editor presence excludes reviewers and validates transient typing and viewport events",async t=>{
+  const {post,watch}=await setup(t);
+  const {id,owner,edit,review}=await post(create);
+  const host={id,token:owner,client:"host"};
+  const a=await watch(host);
+  assert.equal((await a()).state.editors,1);
+  const viewer=await watch({id,token:review,client:"reader"});
+  assert.equal((await viewer()).state.online,2);
+  assert.equal((await a()).editors,1);
+  const b=await watch({id,token:edit,client:"guest"});
+  assert.equal((await b()).state.editors,2);
+  assert.equal((await a()).editors,2);
+  assert.equal((await viewer()).editors,2);
+  const activity={...host,action:"cursor",x:11,y:22,author:"A",typing:true,view:[65,73,1.5]};
+  assert.equal((await post({...activity,view:[1,2,0]})).status,400);
+  assert.equal((await post({...activity,typing:"yes"})).status,400);
+  for(const glideMs of [-1,99,301,"150"]) assert.equal((await post({...activity,glideMs})).status,400);
+  assert.equal((await post({...activity,glideMs:150})).status,200);
+  const received=await b();
+  assert.equal(received.glideMs,150);
+  assert.equal(received.typing,true);
+  assert.deepEqual(received.view,activity.view);
+  await post({...host,action:"comment",text:"OK",author:"A"});
+  assert.equal((await viewer()).type,"comments");
+  const saved=await post({...host,action:"read"});
+  assert.equal(saved.revision,0);
+  assert.equal(saved.view,undefined);
+});

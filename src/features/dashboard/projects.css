@@ -969,9 +969,33 @@
   position: absolute;
   display: flex;
   align-items: flex-start;
-  transform: translate(-3px, -3px);
+  left: 0;
+  top: 0;
+  transition: opacity 240ms ease;
+  will-change: transform;
 }
 
+.peer-pointer svg {transform:rotate(var(--direction));flex-shrink:0}
+.peer-pointer span {position:absolute;left:21px;max-width:145px;overflow:hidden;text-overflow:ellipsis}
+.peer-pointer[data-side=left] span {left:auto;right:22px}
+.peer-pointer[data-above=yes] span {bottom:15px}
+.peer-pointer[data-edge=yes] svg {filter:drop-shadow(0 1px 3px #0004)}
+.follow-stop {
+  pointer-events:auto;
+  position:absolute;
+  top:12px;
+  left:50%;
+  transform:translateX(-50%);
+  background:var(--brand);
+  color:var(--brand-ink);
+  border-radius:var(--radius-sm);
+  padding:6px 12px;
+  font-size:13px;
+  max-width:65%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
 .peer-pointer span {
   color: var(--brand-ink);
   border-radius: var(--radius-sm);

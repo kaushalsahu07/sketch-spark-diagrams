@@ -1,3 +1,4 @@
+import {apiFetch} from "../../../cloud/api.ts";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Clock3, Search, Users, X } from "lucide-react";
@@ -22,7 +23,7 @@ function RoomCard({room,remove}:{room:SharedBoard;remove:()=>void}){
     const controller=new AbortController();
     async function load(){
       try{
-        const response=await fetch("/api/rooms",{method:"POST",headers:{"Content-Type":"application/json"},
+        const response=await apiFetch("/api/rooms",{method:"POST",headers:{"Content-Type":"application/json"},
           body:JSON.stringify({action:"preview",id,token}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])});
         if(response.status===404){setStatus("Room deleted or access unavailable");return;}
         if(!response.ok) throw Error();

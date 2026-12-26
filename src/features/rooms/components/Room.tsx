@@ -1,4 +1,4 @@
-import { useReducer, useEffect, useState } from "react";
+import { useCallback, useReducer, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Copy, MessageCircle } from "lucide-react";
 import { Canvas } from "@/features/editor/components/Canvas";
@@ -6,13 +6,43 @@ import { Preview } from "@/components/Preview";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { Library } from "@/storage/library";
 import type { Editor } from "@/features/editor/lib/editor";
+import {peerColor} from "../lib/cursor-motion";
 import { Session, request, roomMessage, type Links } from "../lib/session";
+
+function CursorControls({session}:{session:Session}){
+  const list=useCallback(()=>Array.from(session.cursors.values()).filter(p=>p.view).map(p=>({id:p.client,name:p.author})),[session]);
+  const [peers,setPeers]=useState(list);
+  useEffect(()=>{
+    let previous=JSON.stringify(list());
+    return session.subscribeActivity(()=>{
+      const next=list(),key=JSON.stringify(next);
+      if(previous!==key){previous=key;setPeers(next);}
+    });
+  },[session,list]);
+  return <div className="room-actions">
+    <button className="project-btn" onClick={()=>session.togglePointers()}>
+      {session.hidePointers?"Show cursors":"Hide cursors"}
+    </button>
+    {peers.filter(p=>session.cursors.has(p.id)).map(p=><button className="project-btn" key={p.id}
+      aria-pressed={session.following===p.id} onClick={()=>session.setFollowing(session.following===p.id?"":p.id)}>
+      <span aria-hidden="true" style={{background:peerColor(p.id),width:10,height:10,borderRadius:"50%"}}/>
+      {session.following===p.id?"Stop following":"Follow"} {p.name}
+    </button>)}
+  </div>;
+}
 
 export function Room({path,library,home}:{path:string;library:Library;home:()=>void}){
   const [id,token]=path.split("/");
   const [,update]=useReducer(n=>n+1,0);
   const [session]=useState(()=>new Session(id,token,update,library));
   const [author,setAuthor]=useState(session.author);
+  useEffect(()=>{
+    const timer=setTimeout(()=>{
+      const name=author.trim()||"Guest";
+      if(session.author!==name){session.author=name;update();}
+    },350);
+    return ()=>clearTimeout(timer);
+  },[session,author]);
   const [text,setText]=useState("");
   const [busy,setBusy]=useState(false);
   const [confirm,setConfirm]=useState(false);
@@ -65,6 +95,7 @@ export function Room({path,library,home}:{path:string;library:Library;home:()=>v
           await library.create(room.name,ed?JSON.stringify(ed.canvas.toJSON()):room.data);toast.success("Room copy saved in My boards");
         })}>Save local copy</button>
       </div>
+      {ed && <CursorControls session={session}/>}
       <p>Changes save automatically. Reopen this room from Shared boards.</p>
       {session.recoveryError && <p role="alert">{session.recoveryError}</p>}
       {room.role==="owner" && <>
@@ -112,7 +143,7 @@ export function Room({path,library,home}:{path:string;library:Library;home:()=>v
         await request({action:"comment",id,token,text,author});setText("");
       });}}>
         <label htmlFor="peer-name">Your display name</label>
-        <input id="peer-name" aria-label="Display name" placeholder="Display name" maxLength={36} value={author} onChange={e=>{session.author=e.target.value;setAuthor(e.target.value);}}/>
+        <input id="peer-name" aria-label="Display name" placeholder="Display name" maxLength={36} value={author} onChange={e=>setAuthor(e.target.value)}/>
         <textarea aria-label="Comment" placeholder="Leave feedback…" maxLength={600} value={text} onChange={e=>setText(e.target.value)}/>
         <button className="project-btn primary" disabled={busy||!!error||!author.trim()||!text.trim()}>Post comment</button>
       </form>

@@ -1,0 +1,66 @@
+# SketchSpark cloud deployment
+
+Vercel serves the Vite build. The browser signs in through Supabase Auth and sends its access token directly to the Cloudflare Worker. The Worker verifies the issuer, audience, signature, expiry and authenticated role. A Durable Object coordinates each room using the existing streaming POST protocol. D1 holds room snapshots, revisions, comments, invitations and quota counts. Cursor movements and temporary drag previews stay in memory.
+
+**Data boundary** · An authenticated account still needs an invitation. The owner URL grants owner permissions to its holder. Keep it private. Personal boards, templates, drafts and shared room shortcuts remain in this browser, separated by account. Signing in on a new device does not sync those items. Removing an account does not revoke a previously copied link. Rotate that link as well. Signed tokens can remain valid until their expiry.
+
+## Rehearse before publishing
+
+Use Node 24 and npm. Run these from the repository root.
+
+```sh
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run test:cloud
+```
+
+The cloud test bundles the Worker without publishing and runs it in the local Cloudflare simulator with disposable D1 storage and a generated signing key. It makes no requests to a real Supabase project or Gemini. Running `npm run dev` without the three public variables continues to use the original local Node APIs and SQLite.
+
+## 1. Supabase Auth
+
+Create a separate staging project. Enable email and password sign-in, disable public signups for the private pilot and create two confirmed test accounts. Use an asymmetric [JWT signing key](https://supabase.com/docs/guides/auth/signing-keys) with ES256 or RS256. The Worker uses the public keys from the project's JWKS endpoint. Legacy shared-secret tokens are unsupported.
+
+Record the project origin and [publishable key](https://supabase.com/docs/guides/api/api-keys). Never put a service-role key, secret key, signing secret, Cloudflare token or Gemini key in the frontend.
+
+## 2. Cloudflare
+
+Choose a stable Vercel domain for the frontend first. Use separate staging and production databases, Workers and origins. Authenticate Wrangler and create the database once.
+
+```sh
+npx wrangler login
+npx wrangler d1 create sketchspark
+```
+
+Copy [wrangler.jsonc](wrangler.jsonc) to the ignored file `cloud/wrangler.production.jsonc`. Set `database_id` to the returned ID and `database_name` to the actual database. Keep the binding names `DB` and `ROOMS`. Set `vars.APP_ORIGIN` to the exact Vercel HTTPS origin and `vars.SUPABASE_URL` to the exact Supabase project origin, with no trailing slashes. The browser origin check accepts one frontend. Use a separate staging Worker for preview URLs.
+
+Verify the target account and database, then apply the [D1 migration](https://developers.cloudflare.com/d1/reference/migrations/) before deploying.
+
+```sh
+npx wrangler d1 migrations apply DB --remote --config cloud/wrangler.production.jsonc
+npx wrangler deploy --config cloud/wrangler.production.jsonc
+```
+
+Record the returned Worker origin. For optional AI, run `npx wrangler secret put GEMINI_API_KEY --config cloud/wrangler.production.jsonc`. Set quotas in Worker variables and review provider spending controls before inviting users. The live POST stream keeps a room active. Test actual Worker requests and Durable Object duration against your plan.
+
+For local cloud development set the project URL in `cloud/.dev.vars`, apply migrations with `npx wrangler d1 migrations apply DB --local --config cloud/wrangler.jsonc` and run `npm run cloud:dev`. In a second terminal use `npm run dev` with the three frontend variables in `.env.local`, using `http://127.0.0.1:8787` as the API origin. Open `http://127.0.0.1:8080`.
+
+## 3. Vercel
+
+Import the repository root as a [Vite project](https://vercel.com/docs/frameworks/frontend/vite) using Node 24. [vercel.json](../vercel.json) selects `npm run build:cloud` and `dist`. Set these build variables before deployment.
+
+| Variable | Example |
+| --- | --- |
+| `SKETCH_PUBLIC_API_ORIGIN` | `https://sketchspark-api.example.workers.dev` |
+| `SKETCH_PUBLIC_SUPABASE_URL` | `https://your-project.supabase.co` |
+| `SKETCH_PUBLIC_SUPABASE_KEY` | The project's `sb_publishable_…` key |
+
+Redeploy when these values change. Check sign-in, sharing, simultaneous editing, reviewer permissions, logout, revocation and reconnect with separate browser profiles. Confirm a room survives Worker replacement. Review actual usage before opening access.
+
+## Existing data and rollback
+
+The initial migration creates empty tables. It does not upload local files or old SQLite rooms. Export personal boards as JSON before changing browser origins. To preserve existing shared links, plan a separate private migration of the rooms and invitations with their original IDs, roles and tokens. Keep the old server available until verified. A JSON import creates a new board and does not preserve links or comments.
+
+Back up D1 before schema changes. Keep the last compatible Worker and frontend releases. Roll those versions back together if collaboration fails, preserving the newest committed data. Avoid replacing live data with an older snapshot without reconciling edits and revoked invitations.
