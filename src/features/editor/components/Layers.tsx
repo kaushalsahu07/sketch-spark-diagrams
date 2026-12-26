@@ -25,7 +25,7 @@ export function Layers({ed}:{ed:Editor}){
     ed.select(canAdd?(selected.has(o)?ed.selected.filter(item=>item!==o):[...ed.selected,o]):[o]);
   }
   return <aside className="ed-float ed-layers" aria-label="Layers">
-    <div className="ed-row"><strong>Layers · {layers.length}</strong>
+    <div className="ed-row"><strong>Layers ({layers.length})</strong>
       <Action label="Close layers" icon={X} onClick={()=>ed.toggleLayers()}/></div>
     <input placeholder="Find a layer" aria-label="Find a layer" value={query} onChange={e=>{setQuery(e.target.value);setLimit(80);}}/>
     <div className="ed-layer-list">
@@ -66,6 +66,6 @@ export function Layers({ed}:{ed:Editor}){
       {!rows.length && <p>{layers.length?"No matching layers":"Draw a shape to add a layer."}</p>}
       {rows.length>limit && <button className="ed-action" onClick={()=>setLimit(limit+80)}>Show more</button>}
     </div>
-    <small>Front to back · Shift-click to select multiple</small>
+    <small>Front to back; Shift-click to select multiple</small>
   </aside>;
 }

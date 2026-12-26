@@ -1,0 +1,174 @@
+:root {
+  --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-full: 9999px;
+
+  --paper: #fcfcfe;
+  --paper-2: #f4f5fb;
+  --paper-3: #eaeaf6;
+  --canvas: #fdfdff;
+  --ink: #1e2033;
+  --muted-ink: #575b74;
+  --line: #e1e2ee;
+  --edge-field: #7a7d96;
+
+  --brand: #6342dc;
+  --brand-hover: #5130c8;
+  --brand-ink: #fcfcfe;
+  --brand-btn: #6342dc;
+  --brand-btn-hover: #5130c8;
+  --brand-tint: #eeebff;
+  --brand-border: #8d74eb;
+  --brand-border-soft: rgba(99, 66, 220, 0.28);
+  --focus-ring: #6342dc;
+
+  --dot: rgba(116, 118, 160, 0.36);
+  --guide: #d63384;
+  --port-ring: rgba(99, 66, 220, 0.30);
+
+  --danger-ink: #b82138;
+  --danger-btn: #b82138;
+  --danger-btn-hover: #96182c;
+  --danger-btn-fg: #fcfcfe;
+
+  --success-ink: #066e4e;
+  --success-bg: #dcf7ea;
+  --star-fill: #f4b400;
+  --star-stroke: #a16600;
+
+  --disabled-bg: #eef0f6;
+  --disabled-ink: #646880;
+  --swatch-border: rgba(84, 86, 122, 0.28);
+  --art-stroke: #6f6a99;
+
+  --preview-bg: #f8f9fd;
+  --preview-ink: #575b74;
+  --preview-dot: rgba(130, 126, 186, 0.24);
+  --preview-teal: #eefaf6;
+  --preview-amber: #fdf6e8;
+  --preview-blue: #edf5fd;
+  --preview-violet: #f3f0fe;
+  --preview-dashed-bg: rgba(138, 118, 224, 0.14);
+  --preview-dashed: #7c62df;
+
+  --shadow-float: 0 4px 18px rgba(26, 28, 56, 0.08), 0 1px 3px rgba(26, 28, 56, 0.06);
+  --shadow-btn: 0 1px 3px rgba(68, 42, 168, 0.22);
+  --shadow-seg: 0 1px 3px rgba(26, 28, 56, 0.14);
+  --shadow-card-hover: 0 6px 20px rgba(72, 52, 178, 0.10);
+  --shadow-port: 0 0 0 4px var(--port-ring);
+
+  /* Shadcn / Tailwind semantic tokens synced to the same palette */
+  --background: 240 40% 99%;
+  --foreground: 234 26% 16%;
+  --card: 240 40% 99%;
+  --card-foreground: 234 26% 16%;
+  --popover: 240 40% 99%;
+  --popover-foreground: 234 26% 16%;
+  --primary: 253 69% 56%;
+  --primary-foreground: 240 40% 99%;
+  --secondary: 231 44% 97%;
+  --secondary-foreground: 234 26% 16%;
+  --muted: 231 44% 97%;
+  --muted-foreground: 231 15% 40%;
+  --accent: 249 100% 96%;
+  --accent-foreground: 253 69% 56%;
+  --destructive: 351 70% 43%;
+  --destructive-foreground: 240 40% 99%;
+  --border: 235 28% 91%;
+  --input: 233 12% 53%;
+  --ring: 253 69% 56%;
+  --radius: 0.625rem;
+}
+
+.dark {
+  --paper: #131826;
+  --paper-2: #1b2236;
+  --paper-3: #252e47;
+  --canvas: #101522;
+  --ink: #f0f1fc;
+  --muted-ink: #a3abc4;
+  --line: #2d364d;
+  --edge-field: #6e7896;
+
+  --brand: #b7a6ff;
+  --brand-hover: #cabdff;
+  --brand-ink: #fcfcfe;
+  --brand-btn: #6b4ae5;
+  --brand-btn-hover: #7c5df0;
+  --brand-tint: #2d2652;
+  --brand-border: #9a85f2;
+  --brand-border-soft: rgba(183, 166, 255, 0.34);
+  --focus-ring: #b7a6ff;
+
+  --dot: rgba(170, 180, 238, 0.28);
+  --guide: #f472b6;
+  --port-ring: rgba(183, 166, 255, 0.30);
+
+  --danger-ink: #ff94a4;
+  --danger-btn: #c82842;
+  --danger-btn-hover: #dc3550;
+  --danger-btn-fg: #fcfcfe;
+
+  --success-ink: #6ee7be;
+  --success-bg: #13382d;
+  --star-fill: #f4b400;
+  --star-stroke: #f4b400;
+
+  --disabled-bg: #1f273d;
+  --disabled-ink: #7d86a2;
+  --swatch-border: rgba(200, 206, 236, 0.42);
+  --art-stroke: #a39dc8;
+
+  --preview-bg: #e7e9f3;
+  --preview-ink: #4f536b;
+  --preview-dot: rgba(108, 104, 158, 0.24);
+  --preview-teal: #e1f0ea;
+  --preview-amber: #efe7d8;
+  --preview-blue: #e0eaf5;
+  --preview-violet: #e8e4f5;
+  --preview-dashed-bg: rgba(138, 118, 224, 0.20);
+  --preview-dashed: #9a85f2;
+
+  --shadow-float: 0 8px 28px rgba(4, 6, 14, 0.48), 0 1px 3px rgba(4, 6, 14, 0.36);
+  --shadow-btn: 0 2px 6px rgba(4, 6, 14, 0.38);
+  --shadow-seg: 0 1px 4px rgba(4, 6, 14, 0.42);
+  --shadow-card-hover: 0 6px 22px rgba(4, 6, 14, 0.40);
+
+  --background: 224 33% 11%;
+  --foreground: 235 67% 96%;
+  --card: 224 33% 11%;
+  --card-foreground: 235 67% 96%;
+  --popover: 224 33% 14%;
+  --popover-foreground: 235 67% 96%;
+  --primary: 251 100% 82%;
+  --primary-foreground: 224 33% 11%;
+  --secondary: 224 33% 16%;
+  --secondary-foreground: 235 67% 96%;
+  --muted: 224 33% 16%;
+  --muted-foreground: 225 22% 70%;
+  --accent: 250 37% 23%;
+  --accent-foreground: 251 100% 82%;
+  --destructive: 351 100% 79%;
+  --destructive-foreground: 224 33% 11%;
+  --border: 223 26% 24%;
+  --input: 225 16% 51%;
+  --ring: 251 100% 82%;
+}

@@ -35,10 +35,10 @@ function Versions({library,board,close,refresh}:{library:Library;board:Board;clo
   }
   return <Dialog open onOpenChange={close}><DialogContent className="transfer">
     <DialogTitle>Version history</DialogTitle>
-    <DialogDescription>{board.name} · Up to 15 previous saves</DialogDescription>
+    <DialogDescription>{board.name} (up to 15 previous saves)</DialogDescription>
     {current ? <>
       <select aria-label="Version" value={index} onChange={e=>setIndex(+e.target.value)}>
-        {entries.map((v,i)=><option key={v.revision} value={i}>Version {v.revision+1} · {date(v.modified)}</option>)}
+        {entries.map((v,i)=><option key={v.revision} value={i}>Version {v.revision+1}, {date(v.modified)}</option>)}
       </select>
       <Preview data={current.data}/>
       <button className="project-btn primary" onClick={restore}><RotateCcw/>Restore this version</button>
@@ -155,7 +155,7 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
         {gallery && (category==="All"||category==="My templates") && <>
           <div className="project-section"><h2>My templates</h2></div>
           <CustomTemplates library={library} query={query} onChoose={item=>create(item.name,item.data)}/>
-          {category==="All" && <div className="project-section"><h2>Built-in templates</h2></div>}
+          {category==="All" && <div className="project-section project-section-divided"><h2>Built-in templates</h2></div>}
         </>}
         {(quickStart || gallery && category!=="My templates") && <div className={gallery?"gallery":"quick-start"}>
           {quickStart && <button disabled={pending} onClick={blank}><span className="new-tile"><Plus/></span>Blank board</button>}
@@ -167,9 +167,12 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
         {shared && <SharedBoards library={library} query={query}/>}
         {!gallery && !shared && <>
           <div className="project-section">
-            <h2>{query.trim()?"Search results":page==="My boards"?"Recent boards":page==="Trash"?"Deleted boards":"Starred boards"} <span>{visible.length}</span></h2>
+            <div className="project-section-title">
+              <h2>{query.trim()?"Search results":page==="My boards"?"Recent boards":page==="Trash"?"Deleted boards":"Starred boards"}</h2>
+              <span className="section-count">{visible.length}</span>
+            </div>
             <select aria-label="Sort boards" value={sort} onChange={e=>setSort(e.target.value)}>
-              <option value="recent">Last edited</option><option value="old">Oldest first</option><option value="name">Name A–Z</option>
+              <option value="recent">Last edited</option><option value="old">Oldest first</option><option value="name">Name A to Z</option>
             </select>
           </div>
           <BoardGrid filter={JSON.stringify([page,query,sort])} items={visible} render={b=><article key={b.id}>
@@ -190,7 +193,7 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
                       <DropdownMenuItem onSelect={()=>setRename(b)}><Pencil className="mr-2 w-4"/>Rename</DropdownMenuItem>
                       <DropdownMenuItem onSelect={()=>duplicate(b)}><Copy className="mr-2 w-4"/>Duplicate</DropdownMenuItem>
                       <DropdownMenuItem onSelect={()=>setHistory(b)}><History className="mr-2 w-4"/>Version history</DropdownMenuItem>
-                      <DropdownMenuItem className="text-red-500" onSelect={()=>update(b,{trashed:true})}><Trash2 className="mr-2 w-4"/>Move to Trash</DropdownMenuItem>
+                      <DropdownMenuItem className="text-danger" onSelect={()=>update(b,{trashed:true})}><Trash2 className="mr-2 w-4"/>Move to Trash</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </>}

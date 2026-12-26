@@ -53,8 +53,14 @@ export default function Index() {
     }).catch(()=>{if(active) home();});
     return ()=>{active=false;};
   },[library,id,home]);
-  if(failed) return <main className="p-12">Browser storage is unavailable. Enable IndexedDB and reload to access your boards.</main>;
-  if (!library || id && board?.id!==id) return <main className="p-12">Opening workspace…</main>;
+  if(failed) return <main className="workspace-loading"><div className="workspace-loading-card"><strong>Storage unavailable</strong><p>Enable IndexedDB and reload to access your boards.</p></div></main>;
+  if (!library || id && board?.id!==id) return <main className="workspace-loading" aria-busy="true">
+    <div className="workspace-loading-card">
+      <p>Opening workspace…</p>
+      <div className="workspace-skeleton" aria-hidden="true" />
+      <div className="workspace-skeleton short" aria-hidden="true" />
+    </div>
+  </main>;
   if (hash.startsWith("#room/")) return <Room key={hash} path={hash.slice(6)} library={library} home={shared}/>;
   if (id) return <Canvas key={board.id} board={board} library={library} home={home}/>;
   return <Dashboard library={library} open={key=>navigate("#board/"+key)}/>;

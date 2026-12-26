@@ -30,18 +30,21 @@ export function CustomTemplates({library,query="",onChoose}:Props){
   if(!templates) return <p>Loading templates…</p>;
   const visible=templates.filter(item=>item.name.toLowerCase().includes(query.trim().toLowerCase()));
   return <>
-    {!visible.length && <p className="py-3 text-sm">{templates.length?"No matching personal templates.":"Save a board or a selection from the editor to reuse it here."}</p>}
-    <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fill,minmax(min(205px,100%),1fr))"}}>
-      {visible.map(item=><article key={item.id} className="rounded-xl border p-2">
-        <button className="block w-full text-left" onClick={()=>onChoose(item)}>
-          <Preview data={item.data}/><strong className="block truncate px-1 pt-2 text-sm">{item.name}</strong>
+    {!visible.length && <p className="custom-template-empty">{templates.length?"No matching personal templates.":"Save a board or a selection from the editor to reuse it here."}</p>}
+    {!!visible.length && <div className="custom-template-grid">
+      {visible.map(item=><article key={item.id} className="custom-template-card">
+        <button type="button" className="board-cover" onClick={()=>onChoose(item)}>
+          <Preview data={item.data}/>
         </button>
-        <div className="flex gap-4 px-1 pt-2 text-xs">
-          <button className="flex items-center gap-1 py-1" onClick={()=>{setTitle(item.name);setEdit({item,remove:false});}}><Pencil size={13}/>Rename</button>
-          <button className="flex items-center gap-1 py-1 text-red-500" onClick={()=>setEdit({item,remove:true})}><Trash2 size={13}/>Delete</button>
-        </div>
+        <footer>
+          <strong title={item.name}>{item.name}</strong>
+          <div className="custom-template-actions">
+            <button type="button" onClick={()=>{setTitle(item.name);setEdit({item,remove:false});}}><Pencil size={13}/>Rename</button>
+            <button type="button" className="text-danger" onClick={()=>setEdit({item,remove:true})}><Trash2 size={13}/>Delete</button>
+          </div>
+        </footer>
       </article>)}
-    </div>
+    </div>}
     {edit && <Dialog open onOpenChange={v=>{if(!v) setEdit(undefined);}}>
       <DialogContent className="transfer">
         <DialogTitle>{edit.remove?"Delete template?":"Rename template"}</DialogTitle>

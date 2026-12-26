@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useReducer } from "react";
 import * as f from "fabric";
-import { Search, Layers3, LayoutTemplate, Sparkles, Undo2, Redo2, Moon, Sun, Download, Trash2, Check, Workflow, LayoutGrid } from "lucide-react";
+import { Search, Layers3, LayoutTemplate, Sparkles, Undo2, Redo2, Moon, Sun, Download, Trash2, Check, Workflow, LayoutGrid, MoreHorizontal } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/contexts/theme";
 import { Editor } from "../lib/editor";
 import { boardSession } from "@/storage/board-session";
@@ -88,7 +89,7 @@ function Overlay({ed}: {ed:Editor}) {
       onLostPointerCapture={()=>ed.finish()}
       onClick={e=>{if(e.detail===0 && ed.addBend(i,p)) ed.finish();}}/>)}
     {ends && ends.bends.map((p,i)=><button key={"bend-"+i} className="ed-endpoint ed-bend"
-      style={{left:x+p.x*z,top:y+p.y*z}} title="Drag to move · Double-click to remove"
+      style={{left:x+p.x*z,top:y+p.y*z}} title="Drag to move, double-click to remove"
       aria-label={"Move bend "+(i+1)}
       onPointerDown={e=>{if(e.button===0){e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault();}}}
       onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)) ed.bend(i,e.nativeEvent);}}
@@ -130,8 +131,15 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
   const [, redraw] = useReducer(i => i + 1, 0);
   const [panel, setPanel] = useState<Panel>(null);
   const [name, setName] = useState(board.name);
+  const [wide, setWide] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 921px)").matches);
   const savedName = useRef(board.name);
   const {theme,toggleTheme} = useTheme();
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 921px)");
+    const onChange = () => setWide(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   useEffect(() => {
     const host = ref.current.parentElement;
     const canvas = new f.Canvas(ref.current, { width:host.clientWidth, height:host.clientHeight, preserveObjectStacking:true,
@@ -234,7 +242,7 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
     {ed && live?.ended && <Dialog open><DialogContent className="transfer" onEscapeKeyDown={e=>e.preventDefault()} onInteractOutside={e=>e.preventDefault()}>
       <DialogTitle>Room access ended</DialogTitle>
       <DialogDescription>This tab can no longer sync. Keep a local copy before leaving.</DialogDescription>
-      <button className="project-btn" onClick={()=>library.create(name,JSON.stringify(ed.canvas.toJSON())).then(home).catch(()=>toast.error("Could not save a copy."))}>Save local copy and leave</button>
+      <button className="project-btn whitespace-nowrap" onClick={()=>library.create(name,JSON.stringify(ed.canvas.toJSON())).then(home).catch(()=>toast.error("Could not save a copy."))}>Save copy and leave</button>
       <button className="project-btn" onClick={home}>Leave room</button>
     </DialogContent></Dialog>}
     {ed && <>
@@ -267,6 +275,15 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
         <Action label="Undo (Ctrl Z)" icon={Undo2} disabled={!ed.history.canUndo} onClick={() => ed.travel()}/>
         <Action label="Redo (Ctrl Shift Z)" icon={Redo2} disabled={!ed.history.canRedo} onClick={() => ed.travel(true)}/>
         <Action label="Clear board" className="ed-clear" icon={Trash2} disabled={!ed.items.length} onClick={()=>open("clear")}/>
+        <DropdownMenu>
+          <DropdownMenuTrigger className="ed-action ed-more-mobile" aria-label="More board actions" title="More board actions">
+            <MoreHorizontal size={18} strokeWidth={1.8}/>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44 rounded-xl">
+            <DropdownMenuItem onSelect={()=>open("templates")}><LayoutTemplate className="mr-2 h-4 w-4"/>My templates</DropdownMenuItem>
+            <DropdownMenuItem disabled={!ed.items.length} className="text-danger" onSelect={()=>open("clear")}><Trash2 className="mr-2 h-4 w-4"/>Clear board</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <i/>
         <Action label={ed.dark?"Light mode":"Dark mode"} icon={ed.dark?Sun:Moon} onClick={toggleTheme}/>
         {live?<Action label="Room and comments" icon={Users} className="ed-live" onClick={()=>open("room")}>
@@ -278,16 +295,16 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
       <Toolbar ed={ed}/>
       {panel==="share" && <ShareDialog ed={ed} name={name} close={close}/>}
       <Navigation ed={ed} help={panel==="help"} onHelp={value=>setPanel(value?"help":null)}/>
-      <span className="sr-only" aria-live="polite">{ed.tool} tool · {ed.selected.length} selected</span>
+      <span className="sr-only" aria-live="polite">{ed.tool} tool, {ed.selected.length} selected</span>
       {ed.layers && !panel && <Layers ed={ed}/>}
       {panel==="commands" && <CommandPalette ed={ed} live={!!live} open={open} close={close}/>}
       {panel==="templates" && <TemplateDialog ed={ed} library={library} close={close} stale={()=>!!live?.hasRemoteChanges}/>}
       {!live && !ed.started && !ed.items.length && !panel && <Welcome ed={ed} ai={ai}/>}
-      {!panel && ed.panel && (!ed.layers || window.innerWidth>920) && <Properties ed={ed}/>}
+      {!panel && ed.panel && (!ed.layers || wide) && <Properties ed={ed}/>}
       {!panel && <div className="ed-hint">{ed.linking ? "Drag between shapes to connect them" :
-        ed.tool==="hand" ? "Drag to pan  ·  Scroll to zoom" : ed.tool==="text" ? "Click to add text" :
-        ed.tool==="eraser" ? "Click an object to erase it" : ed.tool!=="select" ? "Drag to draw  ·  Esc to cancel" :
-        ed.selected.length ? "Shift + click to select more" : "Hold Space to pan  ·  Scroll to zoom"}</div>}
+        ed.tool==="hand" ? "Drag to pan, scroll to zoom" : ed.tool==="text" ? "Click to add text" :
+        ed.tool==="eraser" ? "Click an object to erase it" : ed.tool!=="select" ? "Drag to draw, Esc to cancel" :
+        ed.selected.length ? "Shift + click to select more" : "Hold Space to pan, scroll to zoom"}</div>}
       {panel==="ai" && <AIAssistant ed={ed} onClose={close} stale={()=>!!live?.hasRemoteChanges}/>}
       {panel==="export" && <ExportPanel dark={ed.dark} name={name} canvas={ed.canvas} onClose={close}
         onImport={(data, title, mermaid) => {
@@ -297,11 +314,11 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
           close();
         }}/>}
       <Dialog open={panel==="clear"} onOpenChange={value => {if(!value) close();}}>
-        <DialogContent className="max-w-sm rounded-2xl">
+        <DialogContent className="transfer max-w-sm">
           <DialogTitle>Clear this board?</DialogTitle>
           <DialogDescription>This removes all objects, including locked ones. You can undo it until you reload.</DialogDescription>
-          <div className="flex justify-end gap-3"><button onClick={close}>Cancel</button>
-            <button className="rounded-lg bg-red-600 px-4 py-2 text-white" onClick={() => {
+          <div className="flex justify-end gap-2"><button className="project-btn" onClick={close}>Cancel</button>
+            <button className="project-btn trash-confirm" onClick={() => {
               if(live?.hasRemoteChanges){toast.error("Room changed. Review before clearing.");close();return;}
               ed.canvas.remove(...ed.items); ed.finish(); ed.view.fit(); close();
             }}>Clear board</button></div>

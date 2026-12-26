@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { MousePointer2, Hand, Pencil, Square, Circle, Diamond, Triangle, Pentagon, Hexagon, Star, Minus, ArrowUpRight,
   Type, Eraser, SlidersHorizontal, Plus, Scan, Grid2X2, Magnet, Map, CircleHelp, AlignVerticalJustifyCenter, ChevronDown,
   type LucideIcon } from "lucide-react";
@@ -23,6 +23,13 @@ const shapes: Tool[] = ["rectangle","circle","diamond","triangle","pentagon","he
 const title = (tool: Tool) => tool[0].toUpperCase() + tool.slice(1);
 
 export function Toolbar({ ed }: { ed: Editor }) {
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 760px)");
+    const onChange = () => setCompact(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   const shape = shapes.includes(ed.tool);
   const Shape = icons[shape ? ed.tool : "rectangle"];
   const button = (t: Tool) => <Action label={title(t) + " (" + keys[t].toUpperCase() + ")"} icon={icons[t]}
@@ -41,7 +48,7 @@ export function Toolbar({ ed }: { ed: Editor }) {
       <DropdownMenuTrigger className="ed-action" aria-label="Shapes" title="Shapes" aria-pressed={shape}>
         <Shape size={18}/><ChevronDown className="ed-chevron" size={10}/>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side={window.innerWidth <= 760 ? "top" : "right"} sideOffset={12} className="w-44 rounded-xl p-1.5">
+      <DropdownMenuContent side={compact ? "top" : "right"} sideOffset={12} className="w-44 rounded-xl p-1.5">
         {shapes.map(t => { const Icon = icons[t]; return <DropdownMenuItem key={t} onSelect={() => ed.setTool(t)} className="gap-3 rounded-lg py-2">
           <Icon size={16}/>{title(t)}<kbd className="ml-auto text-xs opacity-60">{keys[t].toUpperCase()}</kbd>
         </DropdownMenuItem>; })}
@@ -78,7 +85,7 @@ function MiniMap({ ed }: { ed: Editor }) {
       view.center({x:scene.left+scene.width*(.5+(e.key==="ArrowRight"?step:e.key==="ArrowLeft"?-step:0)),
         y:scene.top+scene.height*(.5+(e.key==="ArrowDown"?step:e.key==="ArrowUp"?-step:0))});
     }}>
-    <title>Drag to navigate · Arrow keys to pan · Enter to fit</title>
+    <title>Drag to navigate, arrow keys to pan, Enter to fit</title>
     {boxes.map((o,i) => <rect key={i} x={x+o.left*z} y={y+o.top*z} width={Math.max(2,o.width*z)} height={Math.max(2,o.height*z)} fill="currentColor" opacity=".38"/>)}
     <rect x={x+scene.left*z} y={y+scene.top*z} width={scene.width*z} height={scene.height*z} fill="#7458ff18" stroke="#7458ff"/>
   </svg>;

@@ -180,14 +180,14 @@ export function AIAssistant({ed,onClose,stale}:Props){
           <label>Type<select disabled={busy} value={kind} onChange={e=>setKind(e.target.value as typeof kind)}>
             <option value="flowchart">Flowchart</option><option value="diagram">Diagram</option></select></label>
           <label>Detail<select disabled={busy} value={level} onChange={e=>setLevel(e.target.value as typeof level)}>
-            <option value="simple" disabled={editing && source.count>7}>Simple · up to 7</option>
-            <option value="medium">Medium · up to 14</option></select></label>
+            <option value="simple" disabled={editing && source.count>7}>Simple (up to 7)</option>
+            <option value="medium">Medium (up to 14)</option></select></label>
         </div>
       </>}
       {flow && <>
         <Preview data={flow.data}/>
         {!editing && <label>Placement<select value={placement} onChange={e=>setPlacement(e.target.value as Placement)}>
-          <option value="center">Center · find blank space</option><option value="right">Right of existing work</option>
+          <option value="center">Center (find blank space)</option><option value="right">Right of existing work</option>
           <option value="below">Below existing work</option><option value="custom">Choose on canvas</option>
         </select></label>}
         <div className="flex flex-wrap gap-2">

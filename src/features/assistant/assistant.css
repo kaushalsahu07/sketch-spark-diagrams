@@ -1,28 +1,170 @@
-.transfer.assistant {display:flex;flex-direction:column;gap:18px;width:min(540px,calc(100vw - 24px));max-height:calc(100dvh - 32px);padding:24px;overflow:auto;overscroll-behavior:contain;background:var(--surface);border-radius:20px}
-.assistant>* {flex-shrink:0;min-width:0}
-.assistant h2 {padding-right:24px}
-.ai-mark {display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--tint);color:var(--violet)}
-.assistant form {display:flex;flex-direction:column;gap:12px}
-.assistant h3 {font-size:16px;font-weight:600}
-.ai-suggestions {display:flex;flex-wrap:wrap;gap:6px}
-.ai-suggestions button {font-size:12px;border-radius:8px;padding:7px 9px;background:var(--tint);color:var(--violet)}
-.assistant textarea {font:inherit;line-height:1.5;min-height:108px;max-height:32dvh;margin:0;padding:12px;resize:vertical}
-.assistant textarea:focus {outline:2px solid var(--violet);outline-offset:1px}
-.assistant .ai-check {display:flex;align-items:center;gap:9px}
-.assistant .ai-check input[type=checkbox] {width:16px;height:16px;margin:0;accent-color:#6b4ae5}
-.assistant .project-btn {display:flex;min-height:40px}
-.ai-options,.ai-choice {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.ai-options label {min-width:0}
-.ai-options select {font-size:13px}
-.ai-choice {background:var(--tile);border-radius:12px;padding:4px;gap:4px}
-.ai-choice button {padding:9px 4px;font-weight:600;font-size:13px;border-radius:9px;color:var(--muted)}
-.ai-choice [aria-pressed=true] {color:var(--violet);background:var(--surface);box-shadow:0 1px 5px #28155522}
-.ai-source {display:grid;grid-template-columns:34% 1fr;align-items:center;gap:14px;font-size:13px}
-.ai-source p {color:var(--muted);margin-top:4px}
-.assistant .ai-source .project-preview {height:86px;border:1px solid var(--line)}
-.assistant summary {color:var(--violet);font-weight:600}
-.assistant pre {max-height:130px;overflow:auto;padding:10px;background:var(--tile)}
-@media(max-width:480px){
-  .transfer.assistant {padding:16px;gap:14px}
-  .ai-options label select {padding:9px 4px;font-size:12px}
+.transfer.assistant {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  width: min(540px, calc(100% - var(--space-lg)));
+  max-height: calc(100dvh - var(--space-xl));
+  padding: var(--space-lg);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  border-radius: var(--radius-xl);
+}
+
+.assistant > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.assistant h2 {
+  padding-right: var(--space-lg);
+  text-wrap: balance;
+}
+
+.ai-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--brand-tint);
+  color: var(--brand);
+}
+
+.assistant form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.assistant h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ai-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.ai-suggestions button {
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--brand-tint);
+  color: var(--brand);
+  font-weight: 500;
+}
+
+.assistant textarea {
+  font-family: inherit;
+  line-height: 1.5;
+  min-height: 108px;
+  max-height: 32dvh;
+  margin: 0;
+  padding: var(--space-sm);
+  resize: vertical;
+}
+
+.assistant textarea:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.assistant .ai-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.assistant .ai-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--brand-btn);
+}
+
+.assistant .project-btn {
+  display: flex;
+  min-height: 40px;
+}
+
+.ai-options,
+.ai-choice {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.ai-options label {
+  min-width: 0;
+}
+
+.ai-options select {
+  font-size: 13px;
+}
+
+.ai-choice {
+  background: var(--paper-2);
+  border-radius: var(--radius-md);
+  padding: var(--space-2xs);
+  gap: var(--space-2xs);
+}
+
+.ai-choice button {
+  padding: var(--space-xs) var(--space-2xs);
+  font-weight: 600;
+  font-size: 13px;
+  border-radius: var(--radius-sm);
+  color: var(--muted-ink);
+}
+
+.ai-choice [aria-pressed="true"] {
+  color: var(--brand);
+  background: var(--paper);
+  box-shadow: var(--shadow-seg);
+}
+
+.ai-source {
+  display: grid;
+  grid-template-columns: 34% minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 13px;
+}
+
+.ai-source p {
+  color: var(--muted-ink);
+  margin-top: var(--space-2xs);
+}
+
+.assistant .ai-source .project-preview {
+  height: 88px;
+  border: 1px solid var(--line);
+}
+
+.assistant summary {
+  color: var(--brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.assistant pre {
+  max-height: 132px;
+  overflow: auto;
+  padding: var(--space-xs);
+  background: var(--paper-2);
+  border-radius: var(--radius-sm);
+}
+
+@media (max-width: 480px) {
+  .transfer.assistant {
+    padding: var(--space-md);
+    gap: var(--space-sm);
+  }
+  .ai-options label select {
+    padding: var(--space-xs) var(--space-2xs);
+    font-size: 12px;
+  }
 }

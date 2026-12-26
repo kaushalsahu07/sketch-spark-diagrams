@@ -3,7 +3,7 @@ import type {AlignTo} from "../lib/selection";
 import {useState} from "react";
 import { X, Trash2, Copy, Lock, Unlock, BringToFront, SendToBack, Group as GroupIcon, Ungroup,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
-  Bold, Italic, AlignLeft, AlignCenter, AlignRight, Ban, Check } from "lucide-react";
+  Bold, Italic, AlignLeft, AlignCenter, AlignRight, Ban, Check, Palette } from "lucide-react";
 import type { Editor } from "../lib/editor";
 import { textItem, fillable } from "../lib/tools";
 import { Action } from "./Toolbar";
@@ -12,11 +12,11 @@ const palette = ["#25273b","#7454ef","#2674ee","#13a57a","#ee9a24","#e54b65"];
 function Paint({label, value, change}: {label:string; value:unknown; change:(s:string)=>void}) {
   const colors = label === "Fill" ? ["transparent","#e8e2ff","#dbeaff","#c9f4e3","#ffedc6","#ffdae2"] : palette;
   return <div><div className="ed-caption">{label}</div><div className="ed-swatches">
-    {colors.map(c => <button key={c} aria-label={label+" "+c} title={c} aria-pressed={value===c}
+    {colors.map(c => <button key={c} aria-label={c === "transparent" ? "No fill" : label+" "+c} title={c === "transparent" ? "No fill" : c} aria-pressed={value===c}
       style={{backgroundColor:c}} onClick={() => change(c)}>
       {c === "transparent" ? <Ban size={16}/> : c === value && <Check size={14} color={label==="Fill" ? "#303045":"white"}/>}
     </button>)}
-    <label title="Custom color"><input aria-label={"Custom "+label} type="color" value={typeof value==="string" && /^#[a-f0-9]{6}$/i.test(value) ? value : "#7454ef"}
+    <label title="Custom color"><Palette size={13} aria-hidden="true"/><input aria-label={"Custom "+label} type="color" value={typeof value==="string" && /^#[a-f0-9]{6}$/i.test(value) ? value : "#7454ef"}
       onChange={e => change(e.target.value)}/></label>
   </div></div>;
 }

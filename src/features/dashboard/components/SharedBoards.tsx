@@ -96,16 +96,19 @@ export function SharedBoards({library,query}:{library:Library;query:string}){
       sort==="old"?a.opened-b.opened:b.opened-a.opened);
   return <>
     {drafts.map(d=><div className="room-actions" key={d.client}>
-      <span>Unsynced · {d.name} · {opened.format(d.modified)}</span>
+      <span>Unsynced: {d.name}, {opened.format(d.modified)}</span>
       {rooms.some(r=>r.id===d.room && r.role!=="reviewer") &&
         <button className="project-btn" onClick={()=>retry(d)}>Retry sync</button>}
       <button className="project-btn" onClick={()=>recover(d)}>Recover local copy</button>
     </div>)}
     <div className="categories">{filters.map(f=><button key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f}</button>)}</div>
     <div className="project-section">
-      <h2>{search?"Search results":"Rooms"} <span>{visible.length}</span></h2>
+      <div className="project-section-title">
+        <h2>{search?"Search results":"Rooms"}</h2>
+        <span className="section-count">{visible.length}</span>
+      </div>
       <select aria-label="Sort shared boards" value={sort} onChange={e=>setSort(e.target.value)}>
-        <option value="recent">Last opened</option><option value="old">Oldest first</option><option value="name">Name A–Z</option>
+        <option value="recent">Last opened</option><option value="old">Oldest first</option><option value="name">Name A to Z</option>
       </select>
     </div>
     <BoardGrid filter={JSON.stringify([filter,query,sort])} items={visible}

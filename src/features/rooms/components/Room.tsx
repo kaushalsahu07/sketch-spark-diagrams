@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Copy, MessageCircle } from "lucide-react";
 import { Canvas } from "@/features/editor/components/Canvas";
 import { Preview } from "@/components/Preview";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { Library } from "@/storage/library";
 import type { Editor } from "@/features/editor/lib/editor";
 import { Session, request, roomMessage, type Links } from "../lib/session";
@@ -18,6 +19,7 @@ export function Room({path,library,home}:{path:string;library:Library;home:()=>v
   const [label,setLabel]=useState("");
   const [inviteRole,setInviteRole]=useState("editor");
   const [inviteUrl,setInviteUrl]=useState("");
+  const [pendingAccess,setPendingAccess]=useState<{action:"rotate"|"revoke";role?:string;invite?:string}>();
   useEffect(()=>session.watch(),[session]);
   const {state:room,error}=session;
   const role=room?.role, name=room?.name;
@@ -37,19 +39,24 @@ export function Room({path,library,home}:{path:string;library:Library;home:()=>v
     catch{setInviteUrl(url);}
   }
   function manage(action:"invite"|"rotate"|"revoke",role?:string,invite?:string){
-    if(action!=="invite" && !window.confirm(action==="rotate"
-      ? "Disable the shared "+role+" link and disconnect everyone using it?"
-      : "Disable this invitation and disconnect everyone using it?")) return;
+    if(action!=="invite"){
+      setPendingAccess({action,role,invite});
+      return;
+    }
+    executeManage(action,role,invite);
+  }
+  function executeManage(action:"invite"|"rotate"|"revoke",role?:string,invite?:string){
     void run(async()=>{
       const links=await request<Links>({action,id,token,role,invite,name:label});
       Object.assign(room,links);
       setInviteUrl("");
+      setPendingAccess(undefined);
       if(action==="invite") setLabel("");
       toast.success(action==="invite"?"Invitation created. Copy the new link below.":"Old link disabled.");
     });
   }
   const controls=(ed?:Editor)=>room && <>
-      <div className="room-actions"><b>{room.role} · {room.online} online</b>
+      <div className="room-actions"><b>{room.role} ({room.online} online)</b>
         <button className="project-btn" disabled={busy} onClick={()=>run(async()=>{
           if(ed){
             await ed.history.flush();
@@ -65,7 +72,7 @@ export function Room({path,library,home}:{path:string;library:Library;home:()=>v
         <div className="room-actions">
           <button className="project-btn" onClick={()=>copy(room.review)}><Copy/>Reviewer link</button>
           <button className="project-btn" onClick={()=>copy(room.edit)}><Copy/>Editor link</button>
-          <button className="project-btn text-red-500" disabled={busy} onClick={()=>{
+          <button className="project-btn text-danger" disabled={busy} onClick={()=>{
             if(!confirm) return setConfirm(true);
             void run(async()=>{
               if(ed && !await ed.history.flush()) throw Error("Save a local copy of your unsynced changes before leaving.");
@@ -92,7 +99,7 @@ export function Room({path,library,home}:{path:string;library:Library;home:()=>v
             <button className="project-btn" disabled={!label.trim()||busy} onClick={()=>manage("invite",inviteRole)}>Create link</button>
           </div>
           {room.invites?.map(i=><div key={i.token} className="room-actions">
-            <span>{i.label} · {i.role}</span>
+            <span>{i.label} ({i.role})</span>
             <button className="project-btn" onClick={()=>copy(i.token)}>Copy</button>
             <button className="project-btn" disabled={busy} onClick={()=>manage("revoke",undefined,i.token)}>Revoke</button>
           </div>)}
@@ -112,11 +119,26 @@ export function Room({path,library,home}:{path:string;library:Library;home:()=>v
       {!room.comments.length && <p>No comments yet. Start the discussion.</p>}
       {room.comments.slice().reverse().map((c,i)=><article key={i}><strong>{c.author}</strong> <small>{new Date(c.time).toLocaleTimeString()}</small><div className="whitespace-pre-wrap">{c.text}</div></article>)}
     </aside></>;
-  if(room && room.role!=="reviewer") return <Canvas board={session.board} library={library} home={home} live={session} roomControls={controls}/>;
+  const accessDialog = <Dialog open={!!pendingAccess} onOpenChange={open=>{if(!open&&!busy)setPendingAccess(undefined);}}>
+    <DialogContent className="transfer max-w-md">
+      <DialogTitle>{pendingAccess?.action==="rotate"?"Replace shared link?":"Revoke invitation?"}</DialogTitle>
+      <DialogDescription>{pendingAccess?.action==="rotate"
+        ? "Disable the shared "+pendingAccess.role+" link and disconnect everyone using it?"
+        : "Disable this invitation and disconnect everyone using it?"}</DialogDescription>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button className="project-btn" disabled={busy} onClick={()=>setPendingAccess(undefined)}>Cancel</button>
+        <button className="project-btn trash-confirm" disabled={busy} onClick={()=>pendingAccess && executeManage(pendingAccess.action,pendingAccess.role,pendingAccess.invite)}>
+          {pendingAccess?.action==="rotate"?"Replace link":"Revoke link"}
+        </button>
+      </div>
+    </DialogContent>
+  </Dialog>;
+  if(room && room.role!=="reviewer") return <><Canvas board={session.board} library={library} home={home} live={session} roomControls={controls}/>{accessDialog}</>;
   return <main className="transfer room-page">
     <header><button className="project-btn" onClick={home}>Shared boards</button><h1>{room?.name||"Shared room"}</h1></header>
     {error && <p role="alert">{error}</p>}
     {!room && !error && <p>Opening room…</p>}
     {room && <div className="room-grid"><section><Preview data={room.data}/></section><section>{controls()}</section></div>}
+    {accessDialog}
   </main>;
 }
