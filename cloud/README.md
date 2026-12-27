@@ -2,11 +2,13 @@
 
 Vercel serves the Vite build. The browser signs in through Supabase Auth and sends its access token directly to the Cloudflare Worker. The Worker verifies the issuer, audience, signature, expiry and authenticated role. A Durable Object coordinates each room using the existing streaming POST protocol. D1 holds room snapshots, revisions, comments, invitations and quota counts. Cursor movements and temporary drag previews stay in memory.
 
-**Personal boards** · Sign in on each original device once to copy its account-specific boards to D1. The browser keeps its IndexedDB copies and version history. New devices download current drawings, titles, stars and Trash on sign-in. Templates, history, recovery drafts and room shortcuts remain device-specific. Anonymous local workspaces are separate. Transfer those via JSON export and import.
+**Personal boards** · Sign in on each original device once to copy its account-specific boards to D1. The browser keeps its IndexedDB copies and version history. New devices download current drawings, titles, stars and Trash on sign-in. Templates, history and recovery drafts remain device-specific. Anonymous local workspaces are separate. Transfer those via JSON export and import.
 
 Wait for **Saved to cloud** before switching devices. Click the dashboard sync status to refresh. Reconnecting retries pending changes. If two devices edit the same board independently, the stale edit becomes a recovered board. Use a shared room for simultaneous editing.
 
 **Shared rooms** · An authenticated account still needs an invitation. The owner URL grants owner permissions to its holder. Keep it private. Removing an account does not revoke a previously copied link. Rotate that link as well. Signed tokens can remain valid until their expiry.
+
+Migration 0003 adds an account-scoped shortcut table. Creating a room or opening a valid invitation saves its link in D1. Existing room contents and URLs stay unchanged. Sign in on each original browser once to migrate old shortcuts. Earlier servers did not record which account opened a link, so rooms without a saved shortcut require reopening a valid link. The dashboard checks permissions on each refresh. Deleting a room removes all its shortcuts. Removing a shortcut affects only the signed-in account.
 
 ## Rehearse before publishing
 

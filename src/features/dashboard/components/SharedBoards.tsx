@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { Clock3, Search, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Library, SharedBoard, RoomDraft } from "@/storage/library";
+import {loadShared,removeShortcut} from "@/storage/shared-sync";
 import { retryRoomDraft, roomMessage } from "@/features/rooms/lib/session";
 import { BoardGrid } from "./BoardGrid";
 import { Preview } from "@/components/Preview";
@@ -21,6 +22,8 @@ function RoomCard({room,remove}:{room:SharedBoard;remove:()=>void}){
   const {id,token,name,role}=room;
   useEffect(()=>{
     const controller=new AbortController();
+    setData("");
+    setStatus("Loading preview…");
     async function load(){
       try{
         const response=await apiFetch("/api/rooms",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -58,13 +61,27 @@ export function SharedBoards({library,query}:{library:Library;query:string}){
   const [sort,setSort]=useState("recent");
   const [removing,setRemoving]=useState<SharedBoard>();
   const [failed,setFailed]=useState(false);
+  const [offline,setOffline]=useState(false);
+  const [refreshKey,setRefreshKey]=useState(0);
   useEffect(()=>{
-    const refresh=()=>Promise.all([library.sharedBoards(),library.roomDrafts()])
-      .then(([rows,pending])=>{setRooms(rows);setDrafts(pending);setFailed(false);}).catch(()=>setFailed(true));
+    let generation=0;
+    async function refresh(){
+      const current=++generation;
+      let cached=false;
+      try{
+        const [rows,pending]=await Promise.all([loadShared(library).catch(()=>{
+          cached=true;
+          return library.sharedBoards();
+        }),library.roomDrafts()]);
+        if(current!==generation)return;
+        setRooms(rows);setDrafts(pending);setFailed(false);setOffline(cached);
+      }catch{if(current===generation)setFailed(true);}
+    }
     void refresh();
     window.addEventListener("focus",refresh);
-    return ()=>window.removeEventListener("focus",refresh);
-  },[library]);
+    window.addEventListener("online",refresh);
+    return ()=>{generation++;window.removeEventListener("focus",refresh);window.removeEventListener("online",refresh);};
+  },[library,refreshKey]);
   async function retry(draft:RoomDraft){
     const room=rooms.find(r=>r.id===draft.room);
     if(!room) return;
@@ -84,8 +101,9 @@ export function SharedBoards({library,query}:{library:Library;query:string}){
   }
   async function forget(){
     try{
-      await library.forgetRoom(removing.id,removing.token);
-      setRooms(await library.sharedBoards());
+      await removeShortcut(library,removing);
+      setRooms(rows=>rows.filter(row=>row.id!==removing.id));
+      setRefreshKey(n=>n+1);
       setRemoving(undefined);
     }catch{toast.error("Could not remove this shortcut.");}
   }
@@ -96,6 +114,7 @@ export function SharedBoards({library,query}:{library:Library;query:string}){
     r.name.toLowerCase().includes(search)).sort((a,b)=>sort==="name"?a.name.localeCompare(b.name):
       sort==="old"?a.opened-b.opened:b.opened-a.opened);
   return <>
+    {offline && <p role="status">Showing saved shortcuts from this device. Cloud sync is unavailable.</p>}
     {drafts.map(d=><div className="room-actions" key={d.client}>
       <span>Unsynced: {d.name}, {opened.format(d.modified)}</span>
       {rooms.some(r=>r.id===d.room && r.role!=="reviewer") &&
@@ -107,6 +126,7 @@ export function SharedBoards({library,query}:{library:Library;query:string}){
       <div className="project-section-title">
         <h2>{search?"Search results":"Rooms"}</h2>
         <span className="section-count">{visible.length}</span>
+        {library.sync && <button className="project-btn" onClick={()=>setRefreshKey(n=>n+1)}>Refresh rooms</button>}
       </div>
       <select aria-label="Sort shared boards" value={sort} onChange={e=>setSort(e.target.value)}>
         <option value="recent">Last opened</option><option value="old">Oldest first</option><option value="name">Name A to Z</option>
@@ -123,7 +143,7 @@ export function SharedBoards({library,query}:{library:Library;query:string}){
     <Dialog open={!!removing} onOpenChange={v=>{if(!v)setRemoving(undefined);}}>
       <DialogContent className="transfer">
         <DialogTitle>Remove shortcut?</DialogTitle>
-        <DialogDescription>“{removing?.name}” will disappear from this browser. The shared board stays available to everyone with a link. You’ll need the {removing?.role} link to restore your access here.</DialogDescription>
+        <DialogDescription>“{removing?.name}” will disappear from {library.sync?"your account on all devices":"this browser"}. The room stays available. Keep your {removing?.role} link to reopen it.</DialogDescription>
         <div className="room-actions">
           <button className="project-btn" onClick={()=>setRemoving(undefined)}>Cancel</button>
           <button className="project-btn primary" onClick={forget}>Remove shortcut</button>

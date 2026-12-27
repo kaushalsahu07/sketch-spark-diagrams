@@ -36,7 +36,7 @@ async function post(body,status=200,bearer=host,path="/api/rooms",source=origin)
 }
 try {
   const db=await mf.getD1Database("DB");
-  for(const migration of ["0001_rooms","0002_personal_boards"])
+  for(const migration of ["0001_rooms","0002_personal_boards","0003_shared_boards"])
   for(const sql of (await readFile("cloud/migrations/"+migration+".sql","utf8")).split(";")){
     if(sql.trim())await db.prepare(sql).run();
   }
@@ -66,12 +66,24 @@ try {
   await post(create,401,"invalid");
   await post(create,401,await sign("anon","anon"));
   const {id,owner,edit,review}=await post(create,201);
+  const shared=(body,user=guest,status=200)=>post(body,status,user,"/api/shared");
+  const rooms=async(user=guest)=>(await shared({action:"list"},user)).filter(row=>row.id===id);
+  assert.equal((await rooms(host))[0].token,owner);
+  assert.deepEqual(await rooms(),[]);
+  const migrate=token=>shared({action:"import",rooms:[{id,token,opened:10,role:"owner"}]});
+  await migrate("z".repeat(32));
+  assert.deepEqual(await rooms(),[]);
+  await migrate(review);
+  assert.equal((await rooms())[0].role,"reviewer");
   await post(create,429);
   await post(create,201,guest);
   const watch={action:"watch",id,client:"editor",token:edit};
   const reader=await post(watch,200,guest);
   const event=async()=>JSON.parse((await reader.read()).value.trim());
   assert.equal((await event()).state.role,"editor");
+  await migrate(review);
+  assert.deepEqual((await rooms()).map(r=>r.role),["editor"]);
+  assert.equal((await rooms())[0].token,edit);
   const cursor={...watch,action:"cursor",x:10,y:20,author:"Guest"};
   await post(cursor,403,host,"/api/rooms/cursor");
   await post(cursor,204,guest,"/api/rooms/cursor");
@@ -86,16 +98,31 @@ try {
   await reader.cancel();
   const links=await post({action:"invite",id,token:owner,name:"Temporary",role:"editor"});
   const invite=links.invites[0].token;
+  await post({action:"rotate",id,token:owner,role:"editor"});
+  assert.equal((await rooms())[0].token,review);
+  await migrate(invite);
+  assert.equal((await rooms())[0].token,invite);
   assert.equal((await post({action:"read",id,token:invite})).role,"editor");
   await post({action:"revoke",id,token:owner,invite});
   await post({action:"read",id,token:invite},404);
+  assert.equal((await rooms())[0].token,review);
+  await shared({action:"forget",id,token:review});
+  await migrate(review);
+  assert.deepEqual(await rooms(),[]);
+  assert.equal((await rooms(host))[0].token,owner);
+  const rejoin=await post({...watch,client:"again",token:review},200,guest);
+  await rejoin.read();
+  await rejoin.cancel();
   await mf.dispose();
   mf=start();
   const saved=await post({action:"read",id,token:review},200,guest);
+  assert.equal((await rooms())[0].role,"reviewer");
   assert.equal(saved.revision,1);
   assert.equal(JSON.parse(saved.data).objects[0].left,120);
   assert.equal(saved.comments[0].text,"Approved");
   await post({action:"end",id,token:owner});
+  assert.deepEqual(await rooms(),[]);
+  assert.deepEqual(await rooms(host),[]);
   await post({action:"read",id,token:edit},404);
   console.log("Cloud auth, quotas, room access, live edits, D1 restart and deletion passed.");
 } finally {

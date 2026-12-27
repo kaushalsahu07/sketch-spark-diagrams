@@ -19,6 +19,7 @@ function summary({id,name,modified,starred,trashed,revision}:Board):BoardInfo{
 }
 export type SharedBoard = {
   id:string; token:string; name:string; role:"owner"|"editor"|"reviewer"; opened:number;
+  synced?:boolean;
 };
 export type RoomDraft = { client:string; name:string; data:string; modified:number; room:string; revision:number; before:string };
 export type CustomTemplate={id:string;name:string;data:string;created:number};
@@ -138,12 +139,29 @@ export class Library {
     const rows=await this.db.getAll("metadata",IDBKeyRange.bound("room:","room;",false,true));
     return rows.filter((row):row is SharedBoard=>typeof row==="object" && "role" in row);
   }
+  async replaceShortcuts(before:SharedBoard[],after:SharedBoard[]){
+    const prior=new Map(before.map(row=>[row.id,row]));
+    const next=new Map(after.map(row=>[row.id,row]));
+    const tx=this.db.transaction("metadata","readwrite");
+    for(const id of new Set([...prior.keys(),...next.keys()])){
+      const key:RoomKey=`room:${id}`;
+      const current=await tx.store.get(key) as SharedBoard|undefined;
+      const previous=prior.get(id);
+      // An invitation may have been opened or removed in another tab during the fetch.
+      if(current?.token!==previous?.token || current?.opened!==previous?.opened)continue;
+      const row=next.get(id);
+      if(!row)await tx.store.delete(key);
+      else if(!current?.synced || current.token!==row.token || current.opened!==row.opened ||
+        current.role!==row.role || current.name!==row.name)await tx.store.put({...row,synced:true},key);
+    }
+    await tx.done;
+  }
   async rememberRoom(room:Omit<SharedBoard,"opened">) {
     const key:RoomKey=`room:${room.id}`;
     const tx=this.db.transaction("metadata","readwrite");
     const existing=await tx.store.get(key);
     const best=typeof existing==="object" && "role" in existing && access[existing.role]>access[room.role] ? existing : room;
-    await tx.store.put({...best,opened:Date.now()},key);
+    await tx.store.put({...best,opened:Date.now(),...(this.sync && best===room?{synced:true}:{})},key);
     await tx.done;
   }
   async forgetRoom(id:string,token:string) {

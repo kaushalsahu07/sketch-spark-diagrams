@@ -85,7 +85,7 @@ export function roomHandler(env,store,clock=Date.now,{heartbeat=true}={}) {
         for(const obj of drawing.objects) obj.nodeId??=randomUUID();
         const initial=validate({objects:drawing.objects});
         const access={id:key(),owner:key(),edit:key(),review:key()};
-        await store.create(access,name,initial);
+        await store.create(access,name,initial,user);
         return send(201,access);
       }
       const active=rooms.get(id);
@@ -187,6 +187,7 @@ export function roomHandler(env,store,clock=Date.now,{heartbeat=true}={}) {
       if(!valid(client,64)) return send(400);
       if(room.people.size>=32) return send(503);
       if(room.people.has(client)) return send(409);
+      if(store.join)await store.join(user,id,token);
       if(!active) rooms.set(id,{people:room.people});
       res.access=token;
       res.user=user;

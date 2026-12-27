@@ -5,9 +5,11 @@ import {cloudStore} from "./store.mjs";
 import {handle} from "./http.mjs";
 import {authenticate} from "./auth.mjs";
 import {personal} from "./personal.mjs";
+import {shared} from "./shared.mjs";
 
 const sizes=new Map([["/api/rooms",1200000],["/api/rooms/cursor",100000],["/api/ai",32768]]);
 sizes.set("/api/boards",11*1024*1024);
+sizes.set("/api/shared",16384);
 const credential=value=>typeof value==="string" && /^[\w-]{32}$/.test(value);
 
 export default {
@@ -38,8 +40,9 @@ export default {
       body=JSON.parse(new TextDecoder().decode(bytes));
       if(!body || typeof body!=="object")return reject(400);
     }catch{return reject(400);}
-    if(path==="/api/boards"){
-      try{return await personal(env.DB,identity.user,body,cors);}
+    if(path==="/api/boards" || path==="/api/shared"){
+      const handler=path==="/api/boards"?personal:shared;
+      try{return await handler(env.DB,identity.user,body,cors);}
       catch{return reject(503);}
     }
     let name="ai";

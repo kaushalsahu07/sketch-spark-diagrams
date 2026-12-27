@@ -9,6 +9,7 @@ import { openLibrary, type Library, type Board } from "@/storage/library";
 import "@/features/dashboard/projects.css";
 import {accountId} from "@/cloud/api";
 import {PersonalSync} from "@/storage/personal-sync";
+import {importShortcuts} from "@/storage/shared-sync";
 
 async function loadLibrary() {
   const account=accountId();
@@ -30,7 +31,9 @@ async function loadLibrary() {
   }catch{ /* Session storage can be disabled independently of IndexedDB. */ }
   if(account){
     library.sync=new PersonalSync(library,account,message=>toast.warning(message));
-    await library.sync.schedule();
+    await Promise.all([library.sync.schedule(),importShortcuts(library).catch(()=>{
+      toast.warning("Shared board links are still on this device. Open Shared boards when online to retry.");
+    })]);
   }
   return library;
 }
