@@ -1,13 +1,12 @@
 import {cloudEnabled,getClient} from "@/cloud/api";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowRight, Clock3, Copy, Files, History, LayoutGrid, LayoutTemplate, Moon, MoreHorizontal,
-  Pencil, Plus, RotateCcw, Search, Star, Sun, Trash2, Upload, HardDrive, FolderOpen } from "lucide-react";
+import { ArrowRight, Clock3, Copy, History, LayoutGrid, LayoutTemplate, Moon, MoreHorizontal,
+  Pencil, Plus, RotateCcw, Search, Star, Sun, Trash2, Upload, HardDrive, FolderOpen, Users } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { CustomTemplates } from "./CustomTemplates";
 import { BoardGrid } from "./BoardGrid";
 import { BoardThumbnail } from "./BoardThumbnail";
 import { SharedBoards } from "./SharedBoards";
-import { Users } from "lucide-react";
 import { toast } from "sonner";
 import { templates } from "../lib/templates";
 import { empty, type BoardInfo as Board, type Library, type Version } from "@/storage/library";

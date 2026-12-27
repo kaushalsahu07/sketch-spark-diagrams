@@ -727,9 +727,6 @@
 }
 
 @media (max-width: 360px) {
-  .ed-header .ed-action {
-    min-width: 32px;
-  }
   .ed-nav .ed-action,
   .ed-zoom .ed-action {
     min-width: 28px;
@@ -902,7 +899,18 @@
   }
 }
 
+@media (width > 440px) {
+  [role="menuitem"].ed-compact-item {
+    display: none;
+  }
+}
+
 @media (max-width: 440px) {
+  .ed-header .ed-find,
+  .ed-header .ed-layers-toggle,
+  .ed-header .ed-theme {
+    display: none;
+  }
   .ed-header .ed-action {
     min-width: 32px;
   }

@@ -1,5 +1,7 @@
 # SketchSpark cloud deployment
 
+[Local setup](../README.md) | [Editor guide](../docs/editor.md) | [Node hosting](../docs/node.md)
+
 Vercel serves the Vite build. The browser signs in through Supabase Auth and sends its access token directly to the Cloudflare Worker. The Worker verifies the issuer, audience, signature, expiry and authenticated role. A Durable Object coordinates each room using the existing streaming POST protocol. D1 holds room snapshots, revisions, comments, invitations and quota counts. Cursor movements and temporary drag previews stay in memory.
 
 **Personal boards** · Sign in on each original device once to copy its account-specific boards to D1. The browser keeps its IndexedDB copies and version history. New devices download current drawings, titles, stars and Trash on sign-in. Templates, history and recovery drafts remain device-specific. Anonymous local workspaces are separate. Transfer those via JSON export and import.
@@ -12,7 +14,7 @@ Migration 0003 adds an account-scoped shortcut table. Creating a room or opening
 
 ## Rehearse before publishing
 
-Use Node 24 and npm. Run these from the repository root.
+Use Node.js 24 and npm. Run these from the repository root.
 
 ```sh
 npm ci
@@ -24,6 +26,15 @@ npm run test:cloud
 ```
 
 The cloud test bundles the Worker without publishing and runs it in the local Cloudflare simulator with disposable D1 storage and a generated signing key. It makes no requests to a real Supabase project or Gemini. Running `npm run dev` without the three public variables continues to use the original local Node APIs and SQLite.
+
+## Configuration boundaries
+
+| Location | Contents | Git |
+| --- | --- | --- |
+| `cloud/wrangler.jsonc` and `cloud/migrations/` | Local defaults, placeholder IDs and schema changes | Commit |
+| `cloud/wrangler.production.jsonc` | Deployment origins and real database binding | Ignore |
+| `cloud/.dev.vars` and `.env.local` | Local Worker settings and Vite configuration | Ignore |
+| Worker secrets | Gemini key for the deployed API | Store with Wrangler |
 
 ## 1. Supabase Auth
 
@@ -42,7 +53,7 @@ npx wrangler d1 create sketchspark
 
 Copy [wrangler.jsonc](wrangler.jsonc) to the ignored file `cloud/wrangler.production.jsonc`. Set `database_id` to the returned ID and `database_name` to the actual database. Keep the binding names `DB` and `ROOMS`. Set `vars.APP_ORIGIN` to the exact Vercel HTTPS origin and `vars.SUPABASE_URL` to the exact Supabase project origin, with no trailing slashes. The browser origin check accepts one frontend. Use a separate staging Worker for preview URLs.
 
-Verify the target account and database, then apply the [D1 migration](https://developers.cloudflare.com/d1/reference/migrations/) before deploying.
+Verify the target account and database, then apply all [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/) before deploying.
 
 ```sh
 npx wrangler d1 migrations apply DB --remote --config cloud/wrangler.production.jsonc
@@ -51,7 +62,9 @@ npx wrangler deploy --config cloud/wrangler.production.jsonc
 
 Record the returned Worker origin. For optional AI, run `npx wrangler secret put GEMINI_API_KEY --config cloud/wrangler.production.jsonc`. Set quotas in Worker variables and review provider spending controls before inviting users. The live POST stream keeps a room active. Test actual Worker requests and Durable Object duration against your plan.
 
-For local cloud development set the project URL in `cloud/.dev.vars`, apply migrations with `npx wrangler d1 migrations apply DB --local --config cloud/wrangler.jsonc` and run `npm run cloud:dev`. In a second terminal use `npm run dev` with the three frontend variables in `.env.local`, using `http://127.0.0.1:8787` as the API origin. Open `http://127.0.0.1:8080`.
+### Local Worker and frontend
+
+Set `SUPABASE_URL` in `cloud/.dev.vars`, apply migrations with `npx wrangler d1 migrations apply DB --local --config cloud/wrangler.jsonc` and run `npm run cloud:dev`. In a second terminal use `npm run dev` with the three frontend variables in `.env.local`, using `http://127.0.0.1:8787` as the API origin. Open `http://127.0.0.1:8080`.
 
 ## 3. Vercel
 
@@ -63,7 +76,7 @@ Import the repository root as a [Vite project](https://vercel.com/docs/framework
 | `SKETCH_PUBLIC_SUPABASE_URL` | `https://your-project.supabase.co` |
 | `SKETCH_PUBLIC_SUPABASE_KEY` | The project's `sb_publishable_…` key |
 
-Redeploy when these values change. Check sign-in, sharing, simultaneous editing, reviewer permissions, logout, revocation and reconnect with separate browser profiles. Confirm a room survives Worker replacement. Review actual usage before opening access.
+Setting any one of these variables enables cloud mode. Set all three together. Run `npm run build:cloud` with the HTTPS values to validate the frontend before deployment. Redeploy when these values change. Check sign-in, sharing, simultaneous editing, reviewer permissions, logout, revocation and reconnect with separate browser profiles. Confirm a room survives Worker replacement. Review actual usage before opening access.
 
 ## Existing data and rollback
 

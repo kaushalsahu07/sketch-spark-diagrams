@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useReducer, useSyncExternalStore } from "react";
 import * as f from "fabric";
-import { Search, Layers3, LayoutTemplate, Sparkles, Undo2, Redo2, Moon, Sun, Download, Trash2, Check, Workflow, LayoutGrid, MoreHorizontal } from "lucide-react";
+import { Search, Layers3, LayoutTemplate, Sparkles, Undo2, Redo2, Moon, Sun, Download, Trash2, Check, Workflow, LayoutGrid, Users, MoreHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/contexts/theme";
 import { Editor } from "../lib/editor";
@@ -20,7 +20,6 @@ import { AIAssistant } from "@/features/assistant/components/AIAssistant";
 import { ShareDialog } from "@/features/rooms/components/ShareDialog";
 import type { Session } from "@/features/rooms/lib/session";
 import { LiveActivity } from "@/features/rooms/components/LiveActivity";
-import { Users } from "lucide-react";
 import { ExportPanel } from "@/features/export/components/ExportPanel";
 import { Dialog, DialogTitle, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import "../editor.css";
@@ -136,6 +135,7 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
   const [wide, setWide] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 921px)").matches);
   const savedName = useRef(board.name);
   const {theme,toggleTheme} = useTheme();
+  const dark = theme === "dark";
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 921px)");
     const onChange = () => setWide(mq.matches);
@@ -188,7 +188,7 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
       window.removeEventListener("blur",release);
     };
   },[ed,live,panel]);
-  useEffect(() => { ed?.setTheme(theme==="dark"); },[ed,theme]);
+  useEffect(() => { ed?.setTheme(dark); },[ed,dark]);
   useEffect(() => {
     if (!ed) return;
     const down = (e: KeyboardEvent) => {
@@ -271,7 +271,7 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
         <span className="ed-save" role="status">{ed.history.status==="Saved locally" && <Check size={13}/>}{live?.error || live?.recoveryError || (syncStatus && ed.history.status==="Saved locally"?syncStatus:ed.history.status)}</span>
         <div className="ed-spacer"/>
         <Action label="Command palette (Ctrl K)" className="ed-find" icon={Search} onClick={()=>setPanel("commands")}><kbd>Ctrl K</kbd></Action>
-        <Action label="Layers (Ctrl Shift L)" icon={Layers3} active={ed.layers} onClick={()=>ed.toggleLayers()}/>
+        <Action label="Layers (Ctrl Shift L)" className="ed-layers-toggle" icon={Layers3} active={ed.layers} onClick={()=>ed.toggleLayers()}/>
         <Action label="My templates" icon={LayoutTemplate} className="ed-templates" onClick={()=>open("templates")}/>
         <i/>
         <Action label="Undo (Ctrl Z)" icon={Undo2} disabled={!ed.history.canUndo} onClick={() => ed.travel()}/>
@@ -281,13 +281,19 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
           <DropdownMenuTrigger className="ed-action ed-more-mobile" aria-label="More board actions" title="More board actions">
             <MoreHorizontal size={18} strokeWidth={1.8}/>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44 rounded-xl">
+          <DropdownMenuContent align="end" className="w-48 rounded-xl">
+            <DropdownMenuItem className="ed-compact-item" onSelect={()=>setPanel("commands")}><Search className="mr-2 h-4 w-4"/>Command palette</DropdownMenuItem>
+            <DropdownMenuItem className="ed-compact-item" onSelect={()=>ed.toggleLayers()}><Layers3 className="mr-2 h-4 w-4"/>Layers</DropdownMenuItem>
+            <DropdownMenuItem className="ed-compact-item" onSelect={toggleTheme}>
+              {dark ? <Sun className="mr-2 h-4 w-4"/> : <Moon className="mr-2 h-4 w-4"/>}
+              {dark ? "Light mode" : "Dark mode"}
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={()=>open("templates")}><LayoutTemplate className="mr-2 h-4 w-4"/>My templates</DropdownMenuItem>
             <DropdownMenuItem disabled={!ed.items.length} className="text-danger" onSelect={()=>open("clear")}><Trash2 className="mr-2 h-4 w-4"/>Clear board</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <i/>
-        <Action label={ed.dark?"Light mode":"Dark mode"} icon={ed.dark?Sun:Moon} onClick={toggleTheme}/>
+        <Action label={dark?"Light mode":"Dark mode"} className="ed-theme" icon={dark?Sun:Moon} onClick={toggleTheme}/>
         {live?<Action label="Room and comments" icon={Users} className="ed-live" onClick={()=>open("room")}>
           <strong>{live.error?"!":live.state.online}</strong></Action>
           :<Action label="Share board" icon={Users} onClick={()=>open("share")}><span>Share</span></Action>}
@@ -308,7 +314,7 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
         ed.tool==="eraser" ? "Click an object to erase it" : ed.tool!=="select" ? "Drag to draw, Esc to cancel" :
         ed.selected.length ? "Shift + click to select more" : "Hold Space to pan, scroll to zoom"}</div>}
       {panel==="ai" && <AIAssistant ed={ed} onClose={close} stale={()=>!!live?.hasRemoteChanges}/>}
-      {panel==="export" && <ExportPanel dark={ed.dark} name={name} canvas={ed.canvas} onClose={close}
+      {panel==="export" && <ExportPanel dark={dark} name={name} canvas={ed.canvas} onClose={close}
         onImport={(data, title, mermaid) => {
           if(live?.hasRemoteChanges) throw Error("Room changed. Reopen the import panel after syncing.");
           if (mermaid) ed.insert(data);

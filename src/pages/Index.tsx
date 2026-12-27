@@ -7,6 +7,7 @@ import { Room } from "@/features/rooms/components/Room";
 import { recoverDraft } from "@/storage/board-session";
 import { openLibrary, type Library, type Board } from "@/storage/library";
 import "@/features/dashboard/projects.css";
+import "@/features/rooms/rooms.css";
 import {accountId} from "@/cloud/api";
 import {PersonalSync} from "@/storage/personal-sync";
 import {importShortcuts} from "@/storage/shared-sync";

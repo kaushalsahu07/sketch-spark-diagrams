@@ -22,11 +22,26 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local configuration and deployment state
 .env
 .env.*
 !.env.example
-rooms.sqlite*
 .wrangler/
 .dev.vars*
 .vercel/
-cloud/wrangler.production.jsonc
+
+# Test artifacts and local credentials
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.pem
+*.key
+*.pfx
+*.p12
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+cloud/wrangler.*.jsonc
