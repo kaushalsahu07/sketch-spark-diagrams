@@ -23,7 +23,7 @@ async function connect(){
 let client:ReturnType<typeof connect>;
 export const getClient=()=>client??=connect();
 
-export function apiFetch(path:"/api/ai"|"/api/rooms"|"/api/rooms/cursor",options:RequestInit){
+export function apiFetch(path:"/api/ai"|"/api/rooms"|"/api/rooms/cursor"|"/api/boards",options:RequestInit){
   if(!cloudEnabled)return fetch(path,options);
   if(!session)return Promise.reject(Error("Please sign in again."));
   const headers=new Headers(options.headers);

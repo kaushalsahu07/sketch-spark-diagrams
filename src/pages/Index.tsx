@@ -8,6 +8,7 @@ import { recoverDraft } from "@/storage/board-session";
 import { openLibrary, type Library, type Board } from "@/storage/library";
 import "@/features/dashboard/projects.css";
 import {accountId} from "@/cloud/api";
+import {PersonalSync} from "@/storage/personal-sync";
 
 async function loadLibrary() {
   const account=accountId();
@@ -27,6 +28,10 @@ async function loadLibrary() {
       catch { toast.error("Could not recover an interrupted save for "+item.name); }
     }
   }catch{ /* Session storage can be disabled independently of IndexedDB. */ }
+  if(account){
+    library.sync=new PersonalSync(library,account,message=>toast.warning(message));
+    await library.sync.schedule();
+  }
   return library;
 }
 
@@ -39,6 +44,13 @@ export default function Index() {
   const id=hash.startsWith("#board/")?hash.slice(7):"";
   const shared=useCallback(()=>navigate("/#shared"),[navigate]);
   const home=useCallback(()=>navigate("/"),[navigate]);
+  useEffect(()=>{
+    const sync=library?.sync;
+    if(!sync)return;
+    const retry=()=>{void sync.schedule();};
+    window.addEventListener("online",retry);
+    return ()=>{window.removeEventListener("online",retry);sync.stop();};
+  },[library]);
   useEffect(()=>{
     let active=true;
     loadLibrary().then(value=>{if(active) setLibrary(value); else value.db.close();})

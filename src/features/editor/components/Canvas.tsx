@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useReducer } from "react";
+import { useEffect, useRef, useState, useReducer, useSyncExternalStore } from "react";
 import * as f from "fabric";
 import { Search, Layers3, LayoutTemplate, Sparkles, Undo2, Redo2, Moon, Sun, Download, Trash2, Check, Workflow, LayoutGrid, MoreHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -131,6 +131,8 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
   const [, redraw] = useReducer(i => i + 1, 0);
   const [panel, setPanel] = useState<Panel>(null);
   const [name, setName] = useState(board.name);
+  const sync=live?undefined:library.sync;
+  const syncStatus=useSyncExternalStore(sync?.subscribe??(()=>()=>{}),sync?.snapshot??(()=>""));
   const [wide, setWide] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 921px)").matches);
   const savedName = useRef(board.name);
   const {theme,toggleTheme} = useTheme();
@@ -266,7 +268,7 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
         <input className="ed-title" readOnly={!!live} aria-label="Board name" value={name} maxLength={64} style={{width:Math.max(9,name.length+1)+"ch"}}
           onChange={e=>setName(e.target.value)} onBlur={()=>rename(name)}
           onKeyDown={e => {if(e.key==="Enter") e.currentTarget.blur();}}/>
-        <span className="ed-save" role="status">{ed.history.status==="Saved locally" && <Check size={13}/>}{live?.error || live?.recoveryError || ed.history.status}</span>
+        <span className="ed-save" role="status">{ed.history.status==="Saved locally" && <Check size={13}/>}{live?.error || live?.recoveryError || (syncStatus && ed.history.status==="Saved locally"?syncStatus:ed.history.status)}</span>
         <div className="ed-spacer"/>
         <Action label="Command palette (Ctrl K)" className="ed-find" icon={Search} onClick={()=>setPanel("commands")}><kbd>Ctrl K</kbd></Action>
         <Action label="Layers (Ctrl Shift L)" icon={Layers3} active={ed.layers} onClick={()=>ed.toggleLayers()}/>

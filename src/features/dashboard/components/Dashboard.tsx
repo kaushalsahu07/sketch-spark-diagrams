@@ -1,5 +1,5 @@
 import {cloudEnabled,getClient} from "@/cloud/api";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowRight, Clock3, Copy, Files, History, LayoutGrid, LayoutTemplate, Moon, MoreHorizontal,
   Pencil, Plus, RotateCcw, Search, Star, Sun, Trash2, Upload, HardDrive, FolderOpen } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -63,13 +63,17 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
   const [rename,setRename]=useState<Board>();
   const [pending,setPending]=useState(false);
   const {theme,toggleTheme}=useTheme();
+  const sync=library.sync;
+  const status=useSyncExternalStore(sync?.subscribe??(()=>()=>{}),sync?.snapshot??(()=>""));
   const refresh=useCallback(()=>{library.summaries().then(setBoards).catch(()=>toast.error("Could not load boards."));},[library]);
   useEffect(()=>{
     if(shared || page==="Templates") return;
     refresh();
-    window.addEventListener("focus",refresh);
-    return ()=>window.removeEventListener("focus",refresh);
-  },[refresh,page,shared]);
+    const reload=()=>sync?void sync.schedule():refresh();
+    const off=sync?.subscribe(()=>{if(sync.snapshot()!=="Syncing…")refresh();});
+    window.addEventListener("focus",reload);
+    return ()=>{off?.();window.removeEventListener("focus",reload);};
+  },[refresh,page,shared,sync]);
   const go=(p:Page)=>{
     if(p==="Shared boards") navigate("#shared");
     else {if(shared) navigate("/");setPage(p);}
@@ -138,10 +142,11 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
         const Icon=pages[p];
         return <button key={p} aria-current={page===p?"page":undefined} onClick={()=>go(p)}><Icon/>{p}</button>;
       })}</nav>
-      <div className="storage-note"><HardDrive/><div><strong>Local workspace</strong><p>Boards save here. Open a board to start a live room.</p></div></div>
+      <div className="storage-note"><HardDrive/><div><strong>{sync?"Cloud workspace":"Local workspace"}</strong><p>{sync?"Personal boards sync across your devices.":"Boards save here. Open a board to start a live room."}</p></div></div>
     </aside>
     <section className="workspace">
       <header>
+        {sync && <button className="project-btn" title="Sync personal boards" disabled={status==="Syncing…"} onClick={()=>void sync.schedule()}>{status}</button>}
         {cloudEnabled && <button className="project-btn" onClick={async()=>{
           const {auth}=await getClient();
           const {error}=await auth.signOut({scope:"local"});

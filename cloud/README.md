@@ -2,7 +2,11 @@
 
 Vercel serves the Vite build. The browser signs in through Supabase Auth and sends its access token directly to the Cloudflare Worker. The Worker verifies the issuer, audience, signature, expiry and authenticated role. A Durable Object coordinates each room using the existing streaming POST protocol. D1 holds room snapshots, revisions, comments, invitations and quota counts. Cursor movements and temporary drag previews stay in memory.
 
-**Data boundary** · An authenticated account still needs an invitation. The owner URL grants owner permissions to its holder. Keep it private. Personal boards, templates, drafts and shared room shortcuts remain in this browser, separated by account. Signing in on a new device does not sync those items. Removing an account does not revoke a previously copied link. Rotate that link as well. Signed tokens can remain valid until their expiry.
+**Personal boards** · Sign in on each original device once to copy its account-specific boards to D1. The browser keeps its IndexedDB copies and version history. New devices download current drawings, titles, stars and Trash on sign-in. Templates, history, recovery drafts and room shortcuts remain device-specific. Anonymous local workspaces are separate. Transfer those via JSON export and import.
+
+Wait for **Saved to cloud** before switching devices. Click the dashboard sync status to refresh. Reconnecting retries pending changes. If two devices edit the same board independently, the stale edit becomes a recovered board. Use a shared room for simultaneous editing.
+
+**Shared rooms** · An authenticated account still needs an invitation. The owner URL grants owner permissions to its holder. Keep it private. Removing an account does not revoke a previously copied link. Rotate that link as well. Signed tokens can remain valid until their expiry.
 
 ## Rehearse before publishing
 
@@ -61,6 +65,6 @@ Redeploy when these values change. Check sign-in, sharing, simultaneous editing,
 
 ## Existing data and rollback
 
-The initial migration creates empty tables. It does not upload local files or old SQLite rooms. Export personal boards as JSON before changing browser origins. To preserve existing shared links, plan a separate private migration of the rooms and invitations with their original IDs, roles and tokens. Keep the old server available until verified. A JSON import creates a new board and does not preserve links or comments.
+Apply the D1 migrations before deploying the Worker and frontend. Migration 0002 adds personal tables without changing shared rooms. Existing browser data is uploaded by the signed-in client on the original origin. Export personal boards as JSON before changing browser origins. To preserve old SQLite room links, plan a separate private migration of the rooms and invitations with their original IDs, roles and tokens.
 
 Back up D1 before schema changes. Keep the last compatible Worker and frontend releases. Roll those versions back together if collaboration fails, preserving the newest committed data. Avoid replacing live data with an older snapshot without reconciling edits and revoked invitations.

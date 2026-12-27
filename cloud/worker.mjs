@@ -4,8 +4,10 @@ import {createAI} from "../server/ai/ai.middleware.mjs";
 import {cloudStore} from "./store.mjs";
 import {handle} from "./http.mjs";
 import {authenticate} from "./auth.mjs";
+import {personal} from "./personal.mjs";
 
 const sizes=new Map([["/api/rooms",1200000],["/api/rooms/cursor",100000],["/api/ai",32768]]);
+sizes.set("/api/boards",11*1024*1024);
 const credential=value=>typeof value==="string" && /^[\w-]{32}$/.test(value);
 
 export default {
@@ -36,6 +38,10 @@ export default {
       body=JSON.parse(new TextDecoder().decode(bytes));
       if(!body || typeof body!=="object")return reject(400);
     }catch{return reject(400);}
+    if(path==="/api/boards"){
+      try{return await personal(env.DB,identity.user,body,cors);}
+      catch{return reject(503);}
+    }
     let name="ai";
     if(path!=="/api/ai"){
       if(path==="/api/rooms/cursor" && body.action!=="cursor")return reject(400);

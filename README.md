@@ -15,6 +15,8 @@ Open the URL printed by Vite, normally http://127.0.0.1:8080. If you previously 
 
 ## Managing boards
 
+On the [cloud deployment](cloud/README.md), personal boards sync to D1 under your signed-in account. Open each original browser once after upgrading and wait for **Saved to cloud**. The dashboard sync button refreshes boards from other devices. Version history stays local. The local-only workflow below applies when cloud settings are absent.
+
 The dashboard lets you search, sort, star, rename and duplicate boards. In Trash, restore a board or choose Delete and confirm permanent removal of the board and its saved versions. Open a board's version history to preview and restore up to 15 previous autosaves. A restored drawing becomes the latest revision.
 
 Boards and versions stay in IndexedDB in the current browser profile. Use the same protocol, hostname and port each time. The first visit imports a valid legacy drawing from local storage and leaves the original untouched. A board link only opens in a browser with that board. Export JSON before clearing site data or switching devices.

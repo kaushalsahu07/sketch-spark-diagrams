@@ -1,5 +1,12 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { checkSize, readProject } from "../shared/validation/project.ts";
+export type SyncPoint={id:string;tag:string;stamp:string};
+interface BoardSync {
+  schedule(id?:string):Promise<void>;
+  stop():void;
+  subscribe(listener:()=>void):()=>void;
+  snapshot():string;
+}
 
 export const empty = '{"objects":[]}';
 export type Board = {
@@ -26,7 +33,7 @@ interface LibraryDB extends DBSchema {
   summaries: {key:string;value:BoardInfo};
   thumbnails: {key:string;value:{revision:number;image:Blob}};
   versions: { key: [string, number]; value: Version; indexes: { byBoard: string } };
-  metadata: { key: "migrated" | RoomKey | DraftKey | TemplateKey; value: boolean | SharedBoard | RoomDraft | CustomTemplate };
+  metadata: { key: "migrated" | RoomKey | DraftKey | TemplateKey | `cloud:${string}`; value: boolean | SharedBoard | RoomDraft | CustomTemplate | SyncPoint };
 }
 
 function record(name: string, data: string): Board {
@@ -61,6 +68,7 @@ export async function openLibrary(name = "sketchspark-projects") {
 }
 
 export class Library {
+  sync?:BoardSync;
   db: IDBPDatabase<LibraryDB>;
   constructor(db: IDBPDatabase<LibraryDB>) { this.db=db; }
 
@@ -128,7 +136,7 @@ export class Library {
   }
   async sharedBoards() {
     const rows=await this.db.getAll("metadata",IDBKeyRange.bound("room:","room;",false,true));
-    return rows.filter((row):row is SharedBoard=>typeof row==="object");
+    return rows.filter((row):row is SharedBoard=>typeof row==="object" && "role" in row);
   }
   async rememberRoom(room:Omit<SharedBoard,"opened">) {
     const key:RoomKey=`room:${room.id}`;
@@ -165,6 +173,7 @@ export class Library {
     await tx.objectStore("boards").add(board);
     await tx.objectStore("summaries").put(summary(board));
     await tx.done;
+    this.sync?.schedule(board.id);
     return board;
   }
   async update(id: string, patch: Partial<Pick<Board,"name"|"starred"|"trashed">>) {
@@ -179,6 +188,7 @@ export class Library {
     await tx.objectStore("boards").put(board);
     await tx.objectStore("summaries").put(summary(board));
     await tx.done;
+    this.sync?.schedule(board.id);
     return board;
   }
   async deleteTrashedBoard(id:string){
@@ -193,6 +203,7 @@ export class Library {
     await tx.objectStore("summaries").delete(id);
     await boards.delete(id);
     await tx.done;
+    this.sync?.schedule(id);
     try { sessionStorage.removeItem("sketchspark.pending."+id); } catch { /* Storage may be disabled. */ }
   }
   async versions(id: string) {
@@ -219,6 +230,7 @@ export class Library {
     await tx.objectStore("summaries").put(summary(next));
     await tx.objectStore("thumbnails").delete(id);
     await tx.done;
+    this.sync?.schedule(id);
     return next;
   }
 }

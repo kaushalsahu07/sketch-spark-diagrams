@@ -36,10 +36,26 @@ async function post(body,status=200,bearer=host,path="/api/rooms",source=origin)
 }
 try {
   const db=await mf.getD1Database("DB");
-  for(const sql of (await readFile("cloud/migrations/0001_rooms.sql","utf8")).split(";")){
+  for(const migration of ["0001_rooms","0002_personal_boards"])
+  for(const sql of (await readFile("cloud/migrations/"+migration+".sql","utf8")).split(";")){
     if(sql.trim())await db.prepare(sql).run();
   }
   const create={action:"create",name:"Pilot",data:'{"objects":[]}'};
+  const personal=(body,status=200,user=host)=>post(body,status,user,"/api/boards");
+  const board={action:"save",id:crypto.randomUUID(),name:"Private",data:create.data,
+    starred:false,trashed:false,base:null,modified:Date.now()};
+  const first=await personal(board);
+  const get={action:"read",id:board.id};
+  await personal(get,404,guest);
+  assert.deepEqual(await personal({action:"list"},200,guest),[]);
+  await personal({...board,base:first.tag},409,guest);
+  await personal({...get,action:"delete",base:first.tag},409,guest);
+  const large=JSON.stringify({objects:[],padding:"🌍".repeat(550000)});
+  const second=await personal({...board,base:first.tag,data:large,starred:true});
+  await personal({...board,base:first.tag},409);
+  assert.equal((await personal(get)).board.data,large);
+  await personal({...get,action:"delete",base:second.tag});
+  await personal(get,404);
   const preflight=await mf.dispatchFetch("https://worker.example.com/api/rooms",{
     method:"OPTIONS",headers:{origin,"Access-Control-Request-Method":"POST"}
   });
