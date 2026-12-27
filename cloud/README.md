@@ -4,7 +4,9 @@
 
 Vercel serves the Vite build. The browser signs in through Supabase Auth and sends its access token directly to the Cloudflare Worker. The Worker verifies the issuer, audience, signature, expiry and authenticated role. A Durable Object coordinates each room using the existing streaming POST protocol. D1 holds room snapshots, revisions, comments, invitations and quota counts. Cursor movements and temporary drag previews stay in memory.
 
-**Personal boards** · Sign in on each original device once to copy its account-specific boards to D1. The browser keeps its IndexedDB copies and version history. New devices download current drawings, titles, stars and Trash on sign-in. Templates, history and recovery drafts remain device-specific. Anonymous local workspaces are separate. Transfer those via JSON export and import.
+**Personal boards** · Sign in on each original device once to copy its account-specific boards to D1. The browser keeps its IndexedDB copies and version history. New devices download current drawings, titles, stars and Trash on sign-in. Templates, history and recovery drafts remain device-specific.
+
+**Guest boards** · After signing in, choose **My boards → Review offline boards** to copy selected drawings from this browser. Guest originals and their history stay local. Trash is excluded. An exact name and drawing match is skipped, and a different drawing with the same title gets an “(offline)” suffix. The browser remembers each transfer separately for each account. Later guest edits stay separate. Use JSON export and import to transfer another version.
 
 Wait for **Saved to cloud** before switching devices. Click the dashboard sync status to refresh. Reconnecting retries pending changes. If two devices edit the same board independently, the stale edit becomes a recovered board. Use a shared room for simultaneous editing.
 
@@ -38,7 +40,11 @@ The cloud test bundles the Worker without publishing and runs it in the local Cl
 
 ## 1. Supabase Auth
 
-Create a separate staging project. Enable email and password sign-in, disable public signups for the private pilot and create two confirmed test accounts. Use an asymmetric [JWT signing key](https://supabase.com/docs/guides/auth/signing-keys) with ES256 or RS256. The Worker uses the public keys from the project's JWKS endpoint. Legacy shared-secret tokens are unsupported.
+Create a separate staging project. Enable email and password sign-in, allow new signups and enable email confirmation. Use an asymmetric [JWT signing key](https://supabase.com/docs/guides/auth/signing-keys) with ES256 or RS256. The Worker uses the public keys from the project's JWKS endpoint. Legacy shared-secret tokens are unsupported.
+
+In Authentication → URL Configuration, set the Site URL to the production frontend and allow its exact root URL including the trailing slash for confirmation and recovery links. Add the local or staging root only to the appropriate test project. Keep Supabase's confirmation URL in both email templates. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) before inviting users outside your Supabase team.
+
+Check signup with a new mailbox, follow the confirmation link, then open My account from the dashboard avatar. Verify the email and edit the full name. Test Forgot password in a signed-out browser and follow the emailed link to set a new password. Confirm that the new password works. Never paste a reset URL into logs or issue reports.
 
 Record the project origin and [publishable key](https://supabase.com/docs/guides/api/api-keys). Never put a service-role key, secret key, signing secret, Cloudflare token or Gemini key in the frontend.
 

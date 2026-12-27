@@ -5,3 +5,7 @@ import {cloudEnabled} from './cloud/api'
 import {CloudLogin} from './cloud/CloudLogin'
 
 createRoot(document.getElementById("root")!).render(cloudEnabled?<CloudLogin><App/></CloudLogin>:<App/>);
+
+if(import.meta.env.PROD && "serviceWorker" in navigator){
+  void navigator.serviceWorker.register("/sw.js").catch(()=>console.warn("Offline loading unavailable."));
+}

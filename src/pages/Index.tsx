@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
+import {AuthPromptContext} from "@/cloud/account";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Canvas } from "@/features/editor/components/Canvas";
@@ -40,6 +41,7 @@ async function loadLibrary() {
 }
 
 export default function Index() {
+  const prompt=useContext(AuthPromptContext);
   const [library,setLibrary]=useState<Library>();
   const [board,setBoard]=useState<Board>();
   const [failed,setFailed]=useState(false);
@@ -79,6 +81,11 @@ export default function Index() {
       <div className="workspace-skeleton short" aria-hidden="true" />
     </div>
   </main>;
+  if (hash.startsWith("#room/") && prompt) return <main className="workspace-loading"><div className="workspace-loading-card">
+    <p>Sign in to join this shared board.</p>
+    <button className="project-btn primary" onClick={()=>prompt("login")}>Sign in</button>
+    <button className="project-btn" onClick={home}>Back to dashboard</button>
+  </div></main>;
   if (hash.startsWith("#room/")) return <Room key={hash} path={hash.slice(6)} library={library} home={shared}/>;
   if (id) return <Canvas key={board.id} board={board} library={library} home={home}/>;
   return <Dashboard library={library} open={key=>navigate("#board/"+key)}/>;

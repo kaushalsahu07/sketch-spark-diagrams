@@ -3,6 +3,8 @@ import { createAI } from "./server/ai/ai.middleware.mjs";
 import { createRooms } from "./server/rooms/rooms.middleware.mjs";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -15,6 +17,19 @@ export default defineConfig(({ mode }) => ({
     port: 8080,
   },
   plugins: [react(), {
+    name:"offline-workspace",
+    apply:"build",
+    enforce:"post",
+    generateBundle(_,bundle){
+      const files=Object.keys(bundle).filter(name=>name.startsWith("assets/") && !name.endsWith(".map"));
+      const assets=JSON.stringify(["/","/pencil.png",...files.map(name=>"/"+name)]);
+      const worker=readFileSync(path.resolve(__dirname,"offline-worker.js"),"utf8");
+      const html=bundle["index.html"];
+      const version=createHash("sha256").update(assets).update(worker).update(html?.type==="asset"?html.source:"").digest("hex");
+      this.emitFile({type:"asset",fileName:"sw.js",source:
+        "const version="+JSON.stringify(version)+", assets="+assets+";\n"+worker});
+    },
+  }, {
     name: "sketchspark-api",
     configResolved(config) {
       const env=config.env;

@@ -23,6 +23,7 @@ export class PersonalSync {
     }){}
 
   snapshot=()=>this.status;
+  isCurrent(){return !this.stopped && !this.pending && !this.errors.size;}
   subscribe=(listener:()=>void)=>{
     this.listeners.add(listener);
     return ()=>{this.listeners.delete(listener);};

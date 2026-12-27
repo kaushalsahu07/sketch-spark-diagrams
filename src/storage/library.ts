@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { checkSize, readProject } from "../shared/validation/project.ts";
 export type SyncPoint={id:string;tag:string;stamp:string};
 interface BoardSync {
+  isCurrent():boolean;
   schedule(id?:string):Promise<void>;
   stop():void;
   subscribe(listener:()=>void):()=>void;
@@ -34,7 +35,7 @@ interface LibraryDB extends DBSchema {
   summaries: {key:string;value:BoardInfo};
   thumbnails: {key:string;value:{revision:number;image:Blob}};
   versions: { key: [string, number]; value: Version; indexes: { byBoard: string } };
-  metadata: { key: "migrated" | RoomKey | DraftKey | TemplateKey | `cloud:${string}`; value: boolean | SharedBoard | RoomDraft | CustomTemplate | SyncPoint };
+  metadata: { key: "migrated" | RoomKey | DraftKey | TemplateKey | `cloud:${string}` | `guest:${string}`; value: boolean | SharedBoard | RoomDraft | CustomTemplate | SyncPoint };
 }
 
 function record(name: string, data: string): Board {

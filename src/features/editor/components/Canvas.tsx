@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useReducer, useSyncExternalStore } from "react";
+import { useContext, useEffect, useRef, useState, useReducer, useSyncExternalStore } from "react";
+import {AuthPromptContext} from "@/cloud/account";
 import * as f from "fabric";
 import { Search, Layers3, LayoutTemplate, Sparkles, Undo2, Redo2, Moon, Sun, Download, Trash2, Check, Workflow, LayoutGrid, Users, MoreHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -127,6 +128,7 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
   live?:Session;roomControls?:(ed:Editor)=>React.ReactNode}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [ed, setEditor] = useState<Editor>();
+  const prompt=useContext(AuthPromptContext);
   const [, redraw] = useReducer(i => i + 1, 0);
   const [panel, setPanel] = useState<Panel>(null);
   const [name, setName] = useState(board.name);
@@ -301,7 +303,17 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
         <Action label="Ask AI" icon={Sparkles} className="ed-ai" onClick={ai}><span>Ask AI</span></Action>
       </header>
       <Toolbar ed={ed}/>
-      {panel==="share" && <ShareDialog ed={ed} name={name} close={close}/>}
+      {prompt && (panel==="share" || panel==="ai") && <Dialog open onOpenChange={close}>
+        <DialogContent className="transfer">
+          <DialogTitle>Sign in to {panel==="share"?"share boards":"use AI"}</DialogTitle>
+          <DialogDescription>Guest boards stay in this browser. After signing in, choose Review offline boards on your dashboard to copy this drawing to your account.</DialogDescription>
+          <button className="project-btn primary" onClick={async()=>{
+            if(await ed.history.flush()){home();prompt("login");}
+          }}>Sign in</button>
+          <button className="project-btn" onClick={close}>Keep editing offline</button>
+        </DialogContent>
+      </Dialog>}
+      {!prompt && panel==="share" && <ShareDialog ed={ed} name={name} close={close}/>}
       <Navigation ed={ed} help={panel==="help"} onHelp={value=>setPanel(value?"help":null)}/>
       <span className="sr-only" aria-live="polite">{ed.tool} tool, {ed.selected.length} selected</span>
       {ed.layers && !panel && <Layers ed={ed}/>}
@@ -313,7 +325,7 @@ export function Canvas({board,library,home,live,roomControls}: {board:Board;libr
         ed.tool==="hand" ? "Drag to pan, scroll to zoom" : ed.tool==="text" ? "Click to add text" :
         ed.tool==="eraser" ? "Click an object to erase it" : ed.tool!=="select" ? "Drag to draw, Esc to cancel" :
         ed.selected.length ? "Shift + click to select more" : "Hold Space to pan, scroll to zoom"}</div>}
-      {panel==="ai" && <AIAssistant ed={ed} onClose={close} stale={()=>!!live?.hasRemoteChanges}/>}
+      {!prompt && panel==="ai" && <AIAssistant ed={ed} onClose={close} stale={()=>!!live?.hasRemoteChanges}/>}
       {panel==="export" && <ExportPanel dark={dark} name={name} canvas={ed.canvas} onClose={close}
         onImport={(data, title, mermaid) => {
           if(live?.hasRemoteChanges) throw Error("Room changed. Reopen the import panel after syncing.");

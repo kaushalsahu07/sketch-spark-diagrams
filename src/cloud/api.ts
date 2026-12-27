@@ -17,7 +17,7 @@ async function connect(){
     throw Error("Invalid cloud configuration");
   }
   const {createClient}=await import("@supabase/supabase-js");
-  return createClient(project,key,{auth:{detectSessionInUrl:false}});
+  return createClient(project,key,{auth:{detectSessionInUrl:true}});
 }
 
 let client:ReturnType<typeof connect>;

@@ -1,5 +1,7 @@
-import {cloudEnabled,getClient} from "@/cloud/api";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {AccountButton} from "@/cloud/AccountButton";
+import {GuestBoards} from "./GuestBoards";
+import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import {AuthPromptContext} from "@/cloud/account";
 import { ArrowRight, Clock3, Copy, History, LayoutGrid, LayoutTemplate, Moon, MoreHorizontal,
   Pencil, Plus, RotateCcw, Search, Star, Sun, Trash2, Upload, HardDrive, FolderOpen, Users } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -47,6 +49,7 @@ function Versions({library,board,close,refresh}:{library:Library;board:Board;clo
 }
 
 export function Dashboard({library,open}:{library:Library;open:(id:string)=>void}) {
+  const prompt=useContext(AuthPromptContext);
   const [boards,setBoards]=useState<Board[]>([]);
   const {hash}=useLocation();
   const navigate=useNavigate();
@@ -141,24 +144,24 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
         const Icon=pages[p];
         return <button key={p} aria-current={page===p?"page":undefined} onClick={()=>go(p)}><Icon/>{p}</button>;
       })}</nav>
-      <div className="storage-note"><HardDrive/><div><strong>{sync?"Cloud workspace":"Local workspace"}</strong><p>{sync?"Personal boards sync across your devices.":"Boards save here. Open a board to start a live room."}</p></div></div>
+      <div className="storage-note"><HardDrive/><div><strong>{sync?"Cloud workspace":"Local workspace"}</strong>
+        <p>{sync?"Personal boards sync across your devices.":prompt?"Guest boards stay in this browser.":"Boards save here. Open a board to start a live room."}</p>
+        {prompt && <button className="auth-link" onClick={()=>prompt("signup")}>Create account</button>}
+      </div></div>
     </aside>
     <section className="workspace">
       <header>
         {sync && <button className="project-btn" title="Sync personal boards" disabled={status==="Syncing…"} onClick={()=>void sync.schedule()}>{status}</button>}
-        {cloudEnabled && <button className="project-btn" onClick={async()=>{
-          const {auth}=await getClient();
-          const {error}=await auth.signOut({scope:"local"});
-          if(error)toast.error("Could not sign out. Try again.");
-        }}>Sign out</button>}
         <label className="project-search"><Search/><input aria-label="Search" type="search" value={query} placeholder={gallery?"Search templates":"Search boards"}
           onChange={e=>setQuery(e.target.value)}/></label>
         <button className="project-btn theme-toggle" onClick={toggleTheme} aria-label="Toggle theme"><ThemeIcon/></button>
         <button className="project-btn" onClick={()=>setImporting(true)}><Upload/>Import</button>
         <button className="project-btn primary" disabled={pending} onClick={blank}><Plus/>New board</button>
+        <AccountButton/>
       </header>
       <div className="project-content">
         <h1>{page}</h1>
+        {sync && page==="My boards" && <GuestBoards account={library}/>}
         {quickStart && <div className="project-section"><h2>Start creating</h2>
           <button className="browse" onClick={()=>go("Templates")}>All templates<ArrowRight/></button></div>}
         {gallery && <div className="categories">{categories.map(c=><button key={c} aria-pressed={category===c} onClick={()=>setCategory(c)}>{c}</button>)}</div>}
@@ -174,7 +177,7 @@ export function Dashboard({library,open}:{library:Library;open:(id:string)=>void
           </button>)}
         </div>}
         {gallery && category!=="My templates" && !designs.length && <p>No templates match your search.</p>}
-        {shared && <SharedBoards library={library} query={query}/>}
+        {shared && (prompt?<p>Sign in to create or join shared boards. You can keep drawing offline in My boards.</p>:<SharedBoards library={library} query={query}/>)}
         {!gallery && !shared && <>
           <div className="project-section">
             <div className="project-section-title">
