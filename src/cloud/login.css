@@ -52,6 +52,10 @@
 .auth-primary {background:var(--brand-btn);border-radius:10px;height:48px;font-weight:650;color:var(--brand-ink);font-size:16px;box-shadow:0 3px 6px #452e9a20}
 .auth-primary:hover {background:var(--brand-btn-hover)}
 .cloud-login button:disabled {opacity:.6;cursor:wait}
+.cloud-login .auth-agreement {grid-template-columns:auto 1fr;gap:10px;line-height:1.5;font-weight:400;cursor:pointer}
+.auth-agreement input[type=checkbox] {width:17px;height:17px;margin-top:2px;padding:0;accent-color:var(--brand);cursor:pointer}
+.auth-agreement a {color:var(--brand);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.cloud-login .auth-primary[disabled] {cursor:not-allowed}
 .auth-link {color:var(--brand);font-weight:600;padding-block:5px}
 .auth-link:hover {text-decoration:underline}
 .auth-link.forgot {justify-self:end;margin-top:-13px}

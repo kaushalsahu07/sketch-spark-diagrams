@@ -120,7 +120,7 @@ export function AIAssistant({ed,onClose,stale}:Props){
         throw Error(detail?.text==="Daily AI request limit reached."?detail.text:"Please wait a minute before trying again.");
       }
       if(res.status===504) throw Error("AI generation timed out. You still have your preview credit. Try again.");
-      if(!res.ok) throw Error(res.status===503?"Configure Gemini on the server to enable AI. Auto-layout works locally.":
+      if(!res.ok) throw Error(res.status===503?"AI is unavailable. Auto-layout works locally.":
         res.status===422?"Request or response blocked. Check the prompt and diagram labels.":"Could not process this request. Try again.");
       const {text,quota:usage}=await res.json();
       setQuota(usage);
@@ -219,12 +219,16 @@ export function AIAssistant({ed,onClose,stale}:Props){
             new Date(quota.resetAt).toLocaleString(undefined,{weekday:"short",hour:"numeric",minute:"2-digit"})
           : "10 AI previews every 5 hours, including edits."}</small>
         <label htmlFor="ai-request">{flow?"Refine this preview":editing?"What should change?":"What do you want to draw?"}</label>
-        <textarea id="ai-request" disabled={busy} value={prompt} maxLength={6000}
+        <textarea id="ai-request" aria-describedby="ai-privacy" disabled={busy} value={prompt} maxLength={6000}
           placeholder={context?"Add a retry step after a failed payment…":kind==="diagram"?"Show how a shopping app connects to its database…":"Show how a customer places an order…"}
           onChange={e=>{setPrompt(e.target.value);setConfirm(false);}} onKeyDown={e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)) e.currentTarget.form?.requestSubmit();}}/>
         {!flow && <div className="ai-suggestions">{suggestions.map(item=>
           <button key={item} type="button" disabled={busy} onClick={()=>setPrompt(item)}>{item}</button>)}</div>}
-        {context && <details><summary>What Gemini will see</summary><pre className="whitespace-pre-wrap break-all text-xs">{context}</pre></details>}
+        <small id="ai-privacy" className="rounded-lg bg-[var(--brand-tint)] p-3 leading-relaxed">
+          An external AI provider processes your prompt and any included diagram details.
+          {" "}<strong>Keep personal and confidential information out.</strong> Check results before use.
+        </small>
+        {context && <details><summary>Diagram details sent to AI</summary><pre className="whitespace-pre-wrap break-all text-xs">{context}</pre></details>}
         {context.length>16000 && <p role="alert">Select a smaller diagram.</p>}
         {error && <p role="alert">{error}</p>}
         <div className="flex gap-2 flex-wrap">
@@ -236,7 +240,7 @@ export function AIAssistant({ed,onClose,stale}:Props){
           }}>Auto-layout</button>}
         </div>
         {canSimplify && <details><summary>Label tools</summary>
-          <p className="my-2">Check {flow?"this preview":source.items.length?"the selection":"board labels"} locally. Only unfamiliar labels go to Gemini.</p>
+          <p className="my-2">Check {flow?"this preview":source.items.length?"the selection":"board labels"} locally. Only unfamiliar labels go to the AI provider.</p>
           <button type="button" className="project-btn" disabled={busy} onClick={simplify}>Simplify labels</button>
         </details>}
       </form>

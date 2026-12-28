@@ -5,6 +5,9 @@ import react from "@vitejs/plugin-react";
 import path from "path";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
+import { discovery } from "./server/discovery";
+import Privacy from "./src/pages/Privacy";
+import Terms from "./src/pages/Terms";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -16,16 +19,18 @@ export default defineConfig(({ mode }) => ({
     fs: { deny: [".env",".env.*","*.{crt,pem}","**/.git/**","**/rooms.sqlite*"] },
     port: 8080,
   },
-  plugins: [react(), {
+  plugins: [react(), discovery(Privacy, Terms), {
     name:"offline-workspace",
     apply:"build",
     enforce:"post",
     generateBundle(_,bundle){
       const files=Object.keys(bundle).filter(name=>name.startsWith("assets/") && !name.endsWith(".map"));
-      const assets=JSON.stringify(["/","/pencil.png",...files.map(name=>"/"+name)]);
+      const assets=JSON.stringify(["/","/theme.js","/pencil.png",...files.map(name=>"/"+name)]);
       const worker=readFileSync(path.resolve(__dirname,"offline-worker.js"),"utf8");
       const html=bundle["index.html"];
-      const version=createHash("sha256").update(assets).update(worker).update(html?.type==="asset"?html.source:"").digest("hex");
+      const version=createHash("sha256").update(assets).update(worker)
+        .update(readFileSync(path.resolve(__dirname,"public/theme.js")))
+        .update(html?.type==="asset"?html.source:"").digest("hex");
       this.emitFile({type:"asset",fileName:"sw.js",source:
         "const version="+JSON.stringify(version)+", assets="+assets+";\n"+worker});
     },
@@ -64,6 +69,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     // Optimize chunk splitting for faster loads
     rollupOptions: {
+      input: ["index.html", "guide.html"],
       output: {
         manualChunks: {
           'fabric': ['fabric'],

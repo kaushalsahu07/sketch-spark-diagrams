@@ -40,6 +40,10 @@ The cloud test bundles the Worker without publishing and runs it in the local Cl
 
 ## 1. Supabase Auth
 
+Apply the [signup consent migration](../supabase/migrations/20261228121600_signup_consent.sql) in the Supabase SQL Editor, separately from D1. Coordinate the frontend release with the migration. Once the trigger is active, all new Auth users, including manually created users, require the current signup declaration. Old clients must reload. Existing accounts are unchanged.
+
+The authoritative record is in `public.signup_consents`. The database records one timestamp with time zone for both policies when the account is created, before email confirmation. Profile changes never update it. Deleting the Auth account deletes its receipt. When a policy changes, update `src/shared/policies.ts` and release a new migration replacing the trigger function with matching versions.
+
 Create a separate staging project. Enable email and password sign-in, allow new signups and enable email confirmation. Use an asymmetric [JWT signing key](https://supabase.com/docs/guides/auth/signing-keys) with ES256 or RS256. The Worker uses the public keys from the project's JWKS endpoint. Legacy shared-secret tokens are unsupported.
 
 In Authentication → URL Configuration, set the Site URL to the production frontend and allow its exact root URL including the trailing slash for confirmation and recovery links. Add the local or staging root only to the appropriate test project. Keep Supabase's confirmation URL in both email templates. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) before inviting users outside your Supabase team.

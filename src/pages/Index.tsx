@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useState } from "react";
+import { WorkspaceLoading } from "@/components/WorkspaceLoading";
 import {AuthPromptContext} from "@/cloud/account";
 import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -74,13 +75,7 @@ export default function Index() {
     return ()=>{active=false;};
   },[library,id,home]);
   if(failed) return <main className="workspace-loading"><div className="workspace-loading-card"><strong>Storage unavailable</strong><p>Enable IndexedDB and reload to access your boards.</p></div></main>;
-  if (!library || id && board?.id!==id) return <main className="workspace-loading" aria-busy="true">
-    <div className="workspace-loading-card">
-      <p>Opening workspace…</p>
-      <div className="workspace-skeleton" aria-hidden="true" />
-      <div className="workspace-skeleton short" aria-hidden="true" />
-    </div>
-  </main>;
+  if (!library || id && board?.id!==id) return <WorkspaceLoading />;
   if (hash.startsWith("#room/") && prompt) return <main className="workspace-loading"><div className="workspace-loading-card">
     <p>Sign in to join this shared board.</p>
     <button className="project-btn primary" onClick={()=>prompt("login")}>Sign in</button>

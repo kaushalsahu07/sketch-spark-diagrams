@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/theme.js" data-live></script>
+  <link rel="stylesheet" href="/src/tokens.css">
+  <link rel="icon" href="/pencil.png">
+  <style>
+    body{margin:auto;padding:0 6vw 4rem;max-width:44rem;font:1.08rem/1.65 system-ui;background:var(--paper);color:var(--ink)}
+    nav,footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.5rem 0;border-bottom:1px solid var(--line)}
+    a{color:var(--brand);text-underline-offset:.2em}
+    nav a{text-decoration:none;font-weight:700}
+    .button{background:var(--brand-btn);color:var(--brand-ink);padding:.55em 1em;border-radius:.65em;text-decoration:none;font-size:.95rem}
+    h1,h2{line-height:1.15;letter-spacing:-.035em;margin:1.6em 0 .5em}
+    h1{font-size:clamp(2.3rem,6vw,3.5rem);margin-top:1em}
+    pre,blockquote{background:var(--brand-tint);border-left:4px solid var(--brand-border);margin:1em 0;padding:1em;overflow:auto}
+    pre{font-size:.94rem}
+  </style>
+</head>
+<body>
+  <nav><a href="/">SketchSpark</a><a class="button" href="/">Open editor →</a></nav>
+  <main>
+    <h1>Make a flowchart in SketchSpark</h1>
+    <p>Start with a template, paste Mermaid code or describe your process to Ask AI. Each approach gives you shapes and arrows you can edit on the whiteboard.</p>
+    <h2>Map a decision with a template</h2>
+    <p>Choose <strong>Approval flow</strong> on the <a href="/">dashboard</a>. Double-click the decision label and enter “Is the budget approved?” Label the two outcomes “Place order” and “Revise request”. To reconnect an arrow, drag its endpoint to another shape.</p>
+    <p>For brainstorming, try <strong>Mind map</strong>. To document how a client reaches a database through an API, open <strong>All templates</strong> and choose <strong>Web architecture</strong>.</p>
+    <h2 id="mermaid">Turn Mermaid code into editable shapes</h2>
+    <p>Choose <strong>New board</strong>, open Mermaid and paste this example. Preview the branches, then import the flowchart and drag the steps into position.</p>
+    <pre><code>flowchart TD
+  A[Submit request] --> B{Budget approved?}
+  B -->|Yes| C[Place order]
+  B -->|No| D[Revise request]
+  D --> A</code></pre>
+    <p>SketchSpark supports basic Mermaid graphs and flowcharts, including labeled links. Sequence diagrams, subgraphs and styling directives are unsupported.</p>
+    <h2 id="ai">Draft a flowchart from a prompt</h2>
+    <p>When AI is enabled, open <strong>Ask AI</strong>, choose <strong>Flowchart</strong> and try this prompt.</p>
+    <blockquote>Draw an order approval process. If the budget is approved, place the order. Otherwise, revise the request and send it back for review.</blockquote>
+    <p>Check that the revision arrow returns to the review step before choosing <strong>Add to canvas</strong>. Use fictional details in prompts. An external AI provider processes your prompt and any included diagram details.</p>
+    <h2>Which export should I use?</h2>
+    <ul>
+      <li>Choose <strong>JSON</strong> to reopen the board with its layout and styling.</li>
+      <li>Choose <strong>SVG</strong> for scalable documentation graphics, <strong>PNG</strong> for slides or <strong>PDF</strong> for an A4 printout.</li>
+      <li>Choose <strong>Mermaid</strong> to put supported shapes and links into a Markdown flowchart.</li>
+    </ul>
+    <p>You can draw without an account. Guest boards stay in this browser, so save a JSON copy before clearing site data or changing devices.</p>
+  </main>
+  <footer><a class="button" href="/">Start a diagram →</a></footer>
+</body>
+</html>

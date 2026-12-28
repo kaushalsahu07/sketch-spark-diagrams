@@ -2,6 +2,10 @@
   "framework": "vite",
   "buildCommand": "npm run build:cloud",
   "outputDirectory": "dist",
+  "rewrites": [
+    {"source": "/privacy", "destination": "/privacy.html"},
+    {"source": "/terms", "destination": "/terms.html"}
+  ],
   "headers": [
     {
       "source": "/(.*)",

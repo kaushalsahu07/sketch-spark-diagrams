@@ -8,12 +8,8 @@ interface ThemeProviderProps {
 
 export const ThemeProvider = ({ children }: ThemeProviderProps) => {
   const [preference, setPreference] = useState<Theme | null>(() => {
-    try {
-      const saved=localStorage.getItem("themePreference");
-      if(saved==="light" || saved==="dark") return saved;
-      // The old provider wrote light on every first visit. Only dark was opt-in.
-      return localStorage.getItem("theme")==="dark" ? "dark" : null;
-    } catch { return null; }
+    const saved = document.documentElement.dataset.themePreference;
+    return saved === "light" || saved === "dark" ? saved : null;
   });
   const [media]=useState(()=>window.matchMedia("(prefers-color-scheme: dark)"));
   const [system,setSystem]=useState<Theme>(()=>media.matches?"dark":"light");
@@ -36,6 +32,7 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
 
   const toggleTheme = () => {
     const next=theme==="light"?"dark":"light";
+    document.documentElement.dataset.themePreference = next;
     setPreference(next);
     try { localStorage.setItem("themePreference",next); } catch { /* Storage may be disabled. */ }
   };

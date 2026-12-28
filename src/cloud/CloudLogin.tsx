@@ -5,6 +5,8 @@ import {toast} from "sonner";
 import {getClient,setSession} from "./api";
 import {AccountContext,AuthPromptContext,sendReset} from "./account";
 import {WorkspaceArt} from "./WorkspaceArt";
+import {WorkspaceLoading} from "../components/WorkspaceLoading";
+import {privacyVersion,termsVersion} from "../shared/policies";
 import "./login.css";
 
 type Page="login"|"signup"|"forgot"|"reset"|"sent";
@@ -30,6 +32,7 @@ export function CloudLogin({children}:{children:ReactNode}){
   const [user,setUser]=useState<User|null>();
   const [page,setPage]=useState<Page>("login");
   const [email,setEmail]=useState("");
+  const [agreed,setAgreed]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
@@ -71,6 +74,7 @@ export function CloudLogin({children}:{children:ReactNode}){
   },[]);
 
   function changePage(next:Page){
+    setAgreed(false);
     setError("");setMessage("");setPage(next);
   }
   async function submit(event:FormEvent<HTMLFormElement>){
@@ -81,6 +85,7 @@ export function CloudLogin({children}:{children:ReactNode}){
     const password=String(fields.get("password")??"");
     const address=email.trim();
     if(page==="signup"&&!name)return setError("Enter your name.");
+    if(page==="signup"&&(!agreed||!fields.has("agreement")))return setError("Please agree to both the Terms & Conditions and the Privacy Policy.");
     if((page==="reset"||page==="signup")&&password!==fields.get("confirm"))return setError("Passwords do not match.");
     setBusy(true);setError("");setMessage("");
     try {
@@ -96,7 +101,10 @@ export function CloudLogin({children}:{children:ReactNode}){
         toast.success("Password updated.");
       }else if(page==="signup"){
         const {data,error}=await auth.signUp({email:address,password,options:{
-          data:{full_name:name},emailRedirectTo:location.origin+"/"
+          data:{
+            full_name:name,
+            signup_consent:{accepted:agreed,terms_version:termsVersion,privacy_policy_version:privacyVersion}
+          },emailRedirectTo:location.origin+"/"
         }});
         if(error)throw error;
         if(!data.session){
@@ -118,10 +126,10 @@ export function CloudLogin({children}:{children:ReactNode}){
       else setError("Couldn’t send the email. Check the address and try again.");
     }finally{setBusy(false);}
   }
-  if(initializing)return <main className="workspace-loading" role="status">Opening workspace…</main>;
+  if(initializing)return <WorkspaceLoading />;
   if(page!=="reset" && (user || !showAuth)){
     return <AccountContext.Provider value={user??null} key={user?.id??"guest"}>
-      <AuthPromptContext.Provider value={user?null:next=>{setPage(next);setShowAuth(true);}}>
+      <AuthPromptContext.Provider value={user?null:next=>{changePage(next);setShowAuth(true);}}>
         {children}
       </AuthPromptContext.Provider>
     </AccountContext.Provider>;
@@ -147,7 +155,12 @@ export function CloudLogin({children}:{children:ReactNode}){
             {page!=="forgot" && <Password name="password" label={page==="reset"?"New password":"Password"} newPassword={!login}/>}
             {(signup||page==="reset") && <Password name="confirm" label="Confirm password"/>}
             {login && <button className="auth-link forgot" type="button" onClick={()=>changePage("forgot")}>Forgot password?</button>}
-            <button className="auth-primary" type="submit">{busy?"Please wait…":submitText[page]}<ArrowRight size={18}/></button>
+            {signup && <label className="auth-agreement">
+              <input type="checkbox" name="agreement" required checked={agreed}
+                onChange={e=>setAgreed(e.target.checked)}/>
+              <span>I agree to the <a href="/terms" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a> and the <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span>
+            </label>}
+            <button className="auth-primary" type="submit" disabled={signup&&!agreed}>{busy?"Please wait…":submitText[page]}<ArrowRight size={18}/></button>
           </fieldset>}
           {(signup||login)?<div className="auth-switch">{login?"New to SketchSpark?":"Already have an account?"} <button type="button" disabled={busy} className="auth-link" onClick={()=>changePage(login?"signup":"login")}>{login?"Create account":"Sign in"}</button></div>
             :<button className="auth-link" disabled={busy} type="button" onClick={()=>changePage("login")}><ArrowLeft size={16}/>{user?"Return to workspace":"Back to sign in"}</button>}

@@ -1,5 +1,5 @@
 import {useContext,useState,type FormEvent} from "react";
-import {LogOut,Mail,KeyRound} from "lucide-react";
+import {BookOpen,LogOut,Mail,KeyRound} from "lucide-react";
 import {DialogTrigger} from "@radix-ui/react-dialog";
 import {Dialog,DialogTitle,DialogContent,DialogDescription} from "@/components/ui/dialog";
 import {getClient} from "./api";
@@ -56,12 +56,17 @@ export function AccountButton(){
       })}><KeyRound/>Email password reset link</button>
       {status && <p role="status">{status}</p>}
       {error && <p role="alert">{error}</p>}
+      <a className="project-btn" href="/guide.html" target="_blank" rel="noopener noreferrer"><BookOpen/>Diagram guide and examples</a>
       <button className="project-btn" disabled={busy} onClick={()=>run(async()=>{
         const {auth}=await getClient();
         const {error}=await auth.signOut({scope:"local"});
         if(error)throw error;
         return "";
       })}><LogOut/>Sign out</button>
+      <nav aria-label="Account policies" className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-[var(--muted-ink)] underline-offset-4">
+        <a className="underline hover:text-[var(--brand)]" href="/terms" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a>
+        <a className="underline hover:text-[var(--brand)]" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+      </nav>
     </DialogContent>
   </Dialog>;
 }

@@ -34,6 +34,10 @@ Copy [.env.example](.env.example) to `.env` only if you need local settings and 
 - Set `ROOM_DATA_DIR` to a private persistent directory for Node room storage. See [Node hosting](docs/node.md) for proxy authentication, quotas and backups.
 - Leave all three `SKETCH_PUBLIC_*` settings unset for local mode. For cloud mode configure all three together. These values are visible to browsers.
 
+## Search and AI discovery
+
+The production build generates canonical links, structured data, a static privacy page, `sitemap.xml`, `robots.txt` and `llms.txt`. It uses `https://sketch-spark-diagrams.vercel.app` by default. When changing domains, set `SKETCH_PUBLIC_SITE_ORIGIN` to the new HTTPS origin without a trailing slash and rebuild. Keep the examples in `guide.html` and the summary in `server/discovery.ts` in sync with editor features.
+
 ## Repository layout
 
 | Path | Responsibility |

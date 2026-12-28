@@ -3,13 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SketchSpark - AI-Powered Whiteboard</title>
-    <meta name="description" content="Draw and edit diagrams on a whiteboard with local autosave and optional AI assistance." />
+    <script src="/theme.js"></script>
     <link rel="icon" type="image/png" href="/pencil.png" />
+    <link rel="stylesheet" href="/src/index.css" />
+    <noscript><style>#initial-loader { display: none; }</style></noscript>
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="initial-loader"><!--workspace-loading--></div>
+      <noscript>
+      <main style="max-width:42rem;margin:8vh auto;padding:1.5rem;font:1rem/1.6 system-ui">
+        <h1>SketchSpark online diagram maker</h1>
+        <p>Draw a flowchart, map an idea or sketch a web architecture in your browser.
+          Start with a blank whiteboard, choose a template or import a Mermaid flowchart.
+          You can also use Ask AI to draft a diagram from a description.</p>
+        <p>Guest boards save in this browser. Export editable JSON or share your work as SVG, PNG or PDF.</p>
+        <p>Enable JavaScript to open the editor.</p>
+        <a href="/guide.html">Diagram guide and examples</a>
+      </main>
+      </noscript>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
