@@ -80,6 +80,24 @@ test("flow edits send the flowchart and request structured output from Gemini",a
   assert.match(payload.systemInstruction.parts[0].text,/flowchart/);
   assert.equal(payload.generationConfig.responseMimeType,"application/json");
 });
+test("flowcharts use Flash-Lite and a timeout refunds the preview",async t=>{
+  const urls=[];
+  const send=await setup(t,async url=>{
+    urls.push(url);
+    if(urls.length===1) throw new DOMException("timeout","TimeoutError");
+    const text=JSON.stringify({code:"flowchart LR; A[Start] --> B[Done]"});
+    return Response.json({candidates:[{content:{parts:[{text}]}}]});
+  },{GEMINI_API_KEY:"test"});
+  const flow={...input,kind:"flowchart"};
+  assert.equal((await send(flow)).status,504);
+  const retry=await send(flow);
+  assert.equal((await retry.json()).quota.remaining,9);
+  assert.equal((await send({...input,kind:"diagram"})).status,200);
+  assert.equal(urls.length,3);
+  assert.match(urls[0],/gemini-3\.1-flash-lite:generateContent$/);
+  assert.equal(urls[1],urls[0]);
+  assert.match(urls[2],/gemini-3-flash-preview:generateContent$/);
+});
 test("AI route rejects invalid requests before provider access", async t => {
   const send = await setup(t, assert.fail);
   assert.equal((await send(input,{origin:"https://example.com"})).status,403);

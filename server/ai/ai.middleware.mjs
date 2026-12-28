@@ -94,7 +94,10 @@ export function createAI(env, request, {reserve,diagrams}) {
       send(200,result,slot);
       slot=undefined;
     }
-    catch { send(502, 'AI service unavailable.'); }
+    catch(error){
+      if(error?.name==="TimeoutError") send(504,"AI generation timed out.");
+      else send(502, 'AI service unavailable.');
+    }
     finally { slot?.refund?.(); }
   };
 }

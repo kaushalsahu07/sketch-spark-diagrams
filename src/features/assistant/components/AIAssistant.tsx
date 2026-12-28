@@ -119,6 +119,7 @@ export function AIAssistant({ed,onClose,stale}:Props){
         if(detail?.quota){setQuota(detail.quota);return;}
         throw Error(detail?.text==="Daily AI request limit reached."?detail.text:"Please wait a minute before trying again.");
       }
+      if(res.status===504) throw Error("AI generation timed out. You still have your preview credit. Try again.");
       if(!res.ok) throw Error(res.status===503?"Configure Gemini on the server to enable AI. Auto-layout works locally.":
         res.status===422?"Request or response blocked. Check the prompt and diagram labels.":"Could not process this request. Try again.");
       const {text,quota:usage}=await res.json();
@@ -129,7 +130,8 @@ export function AIAssistant({ed,onClose,stale}:Props){
         setPrompt("");
       }else throw Error("Could not read this diagram. Try again.");
     }catch(err){
-      setError(err instanceof SyntaxError?"Invalid response. Check the AI server.":err.message);
+      setError(err.name==="TimeoutError"?"The server took too long to respond. Please try again.":
+        err instanceof SyntaxError?"Invalid response. Check the AI server.":err.message);
     }finally{setBusy(false);}
   }
   useEffect(()=>{

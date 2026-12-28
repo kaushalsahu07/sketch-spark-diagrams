@@ -5,7 +5,8 @@ export async function generate(env:Environment,input:DiagramRequest,request:type
   const key=env.GEMINI_API_KEY;
   if(!key) return [503,"AI is not configured on this server."];
   const {system,text}=buildPrompt(input);
-  const model=encodeURIComponent(env.GEMINI_MODEL || "gemini-3-flash-preview");
+  const flowchart=!input.labels && input.kind!=="diagram";
+  const model=encodeURIComponent(env.GEMINI_MODEL || (flowchart?"gemini-3.1-flash-lite":"gemini-3-flash-preview"));
   const response=await request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
     // Workers supports manual redirects. Reject 3xx below without forwarding the key.
     method:"POST",redirect:"manual",signal:AbortSignal.timeout(45000),
@@ -20,6 +21,7 @@ export async function generate(env:Environment,input:DiagramRequest,request:type
     }),
   });
   if(response.status===429) return [429,"Please wait before trying again."];
+  if(response.status===504) return [504,"AI generation timed out."];
   if(!response.ok) return [502,"AI service unavailable."];
   const data=await response.json() as {candidates?:Array<{content?:{parts?:unknown}}>};
   const parts=data.candidates?.[0]?.content?.parts;
