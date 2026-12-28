@@ -14,11 +14,18 @@ const sign=(user,role="authenticated")=>new SignJWT({role})
   .setSubject(user).setAudience("authenticated").setExpirationTime("5m").sign(privateKey);
 const host=await sign("host"),guest=await sign("guest");
 const data=await mkdtemp(join(tmpdir(),"sketch-cloud-"));
-const start=()=>new Miniflare(convertV4MiniflareOptions({
+let providerCalls=0;
+const start=(ai={})=>new Miniflare(convertV4MiniflareOptions({
   modules:true,scriptPath:"cloud/.wrangler/build/worker.js",compatibilityDate:"2025-11-01",
   compatibilityFlags:["nodejs_compat"],durableObjects:{ROOMS:{className:"Room",useSQLite:true}},
-  d1Databases:["DB"],resourcePersistencePath:data,bindings:{APP_ORIGIN:origin,SUPABASE_URL:project,ROOMS_PER_USER_DAY:"1"},
+  d1Databases:["DB"],resourcePersistencePath:data,bindings:{APP_ORIGIN:origin,SUPABASE_URL:project,ROOMS_PER_USER_DAY:"1",...ai},
   outboundService:request=>{
+    if(new URL(request.url).hostname==="generativelanguage.googleapis.com"){
+      providerCalls++;
+      assert.equal(request.headers.get("x-goog-api-key"),"mock-key");
+      const text=JSON.stringify({code:"flowchart LR\nA[Start] --> B[Finish]"});
+      return Response.json({candidates:[{content:{parts:[{text}]}}]});
+    }
     assert.equal(request.url,project+"/auth/v1/.well-known/jwks.json");
     return Response.json({keys:[jwk]});
   }
@@ -29,7 +36,7 @@ async function post(body,status=200,bearer=host,path="/api/rooms",source=origin)
     method:"POST",body:JSON.stringify(body),headers:{origin:source,authorization:"Bearer "+bearer,
       "content-type":"application/json","x-user":"untrusted"},signal:AbortSignal.timeout(8000)
   });
-  assert.equal(res.status,status,body.action+" returned "+res.status);
+  assert.equal(res.status,status,(body.action??body.mode)+" returned "+res.status);
   if(body.action==="watch")return res.body.pipeThrough(new TextDecoderStream()).getReader();
   const text=await res.text();
   return text && JSON.parse(text);
@@ -114,7 +121,13 @@ try {
   await rejoin.read();
   await rejoin.cancel();
   await mf.dispose();
-  mf=start();
+  mf=start({GEMINI_API_KEY:"mock-key",AI_PER_USER_DAY:"1"});
+  const ai={mode:"generate",prompt:"User sign-up",context:"",theme:"light",kind:"flowchart",level:"simple"};
+  await post(ai,401,"invalid","/api/ai");
+  const result=await post(ai,200,host,"/api/ai");
+  assert.match(JSON.parse(result.text).code,/Start/);
+  await post(ai,429,host,"/api/ai");
+  assert.equal(providerCalls,1);
   const saved=await post({action:"read",id,token:review},200,guest);
   assert.equal((await rooms())[0].role,"reviewer");
   assert.equal(saved.revision,1);
@@ -124,7 +137,7 @@ try {
   assert.deepEqual(await rooms(),[]);
   assert.deepEqual(await rooms(host),[]);
   await post({action:"read",id,token:edit},404);
-  console.log("Cloud auth, quotas, room access, live edits, D1 restart and deletion passed.");
+  console.log("Cloud auth, AI generation, quotas, room access, live edits, D1 restart and deletion passed.");
 } finally {
   await mf.dispose();
   await rm(data,{recursive:true,force:true,maxRetries:3});

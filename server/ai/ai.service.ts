@@ -7,7 +7,8 @@ export async function generate(env:Environment,input:DiagramRequest,request:type
   const {system,text}=buildPrompt(input);
   const model=encodeURIComponent(env.GEMINI_MODEL || "gemini-3-flash-preview");
   const response=await request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",{
-    method:"POST",redirect:"error",signal:AbortSignal.timeout(45000),
+    // Workers supports manual redirects. Reject 3xx below without forwarding the key.
+    method:"POST",redirect:"manual",signal:AbortSignal.timeout(45000),
     headers:{"Content-Type":"application/json","x-goog-api-key":key},
     body:JSON.stringify({
       systemInstruction:{parts:[{text:system}]},

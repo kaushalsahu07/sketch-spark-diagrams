@@ -19,6 +19,16 @@ async function setup(t, request, env = {}) {
 }
 
 const input = {mode:"generate",prompt:"Hello",context:"",theme:"light"};
+test("Gemini redirects fail without sending the API key to another URL",async t=>{
+  let calls=0;
+  const send=await setup(t,async (_,options)=>{
+    calls++;
+    assert.equal(options.redirect,"manual");
+    return Response.redirect("https://example.com/",307);
+  },{GEMINI_API_KEY:"mock-key"});
+  assert.equal((await send(input)).status,502);
+  assert.equal(calls,1);
+});
 test("the server enforces simple and medium limits for editable diagrams",async t=>{
   let code="graph TD; A-->B-->C-->D-->E-->F-->G-->H";
   const send=await setup(t,async (_url,options)=>{
