@@ -38,6 +38,12 @@ export function AIAssistant({ed,onClose,stale}:Props){
   const [placement,setPlacement]=useState<Placement>("center");
   const [placing,setPlacing]=useState(false);
   const [prompt,setPrompt]=useState("");
+  const [quota,setQuota]=useState<{remaining:number;resetAt:number}>();
+  useEffect(()=>{
+    if(!quota) return;
+    const timer=setTimeout(()=>setQuota(undefined),Math.max(0,quota.resetAt-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[quota]);
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const [flow,setFlow]=useState<{code:string;data:string}>();
@@ -108,9 +114,15 @@ export function AIAssistant({ed,onClose,stale}:Props){
       const res=await apiFetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({mode:"generate",prompt:prompt.trim(),theme,context,kind,level}),
         signal:AbortSignal.any([controller.current.signal,AbortSignal.timeout(50000)])});
+      if(res.status===429){
+        const detail=await res.json().catch(()=>null);
+        if(detail?.quota){setQuota(detail.quota);return;}
+        throw Error(detail?.text==="Daily AI request limit reached."?detail.text:"Please wait a minute before trying again.");
+      }
       if(!res.ok) throw Error(res.status===503?"Configure Gemini on the server to enable AI. Auto-layout works locally.":
-        res.status===429?"Please wait a minute before trying again.":res.status===422?"Request or response blocked. Check the prompt and diagram labels.":"Could not process this request. Try again.");
-      const {text}=await res.json();
+        res.status===422?"Request or response blocked. Check the prompt and diagram labels.":"Could not process this request. Try again.");
+      const {text,quota:usage}=await res.json();
+      setQuota(usage);
       const result=JSON.parse(text);
       if(typeof result.code==="string"){
         showFlow(result.code);
@@ -200,6 +212,10 @@ export function AIAssistant({ed,onClose,stale}:Props){
         </div>
       </>}
       <form onSubmit={submit}>
+        <small role="status">{quota
+          ? (quota.remaining===0?"Diagram limit reached":quota.remaining+" of 10 AI previews left")+" · Resets "+
+            new Date(quota.resetAt).toLocaleString(undefined,{weekday:"short",hour:"numeric",minute:"2-digit"})
+          : "10 AI previews every 5 hours, including edits."}</small>
         <label htmlFor="ai-request">{flow?"Refine this preview":editing?"What should change?":"What do you want to draw?"}</label>
         <textarea id="ai-request" disabled={busy} value={prompt} maxLength={6000}
           placeholder={context?"Add a retry step after a failed payment…":kind==="diagram"?"Show how a shopping app connects to its database…":"Show how a customer places an order…"}

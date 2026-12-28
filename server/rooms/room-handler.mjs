@@ -219,6 +219,7 @@ export function roomHandler(env,store,clock=Date.now,{heartbeat=true}={}) {
     }catch(error){return send(error.storage || error.code==="ERR_SQLITE_ERROR"?503:error instanceof RangeError?413:400);}
   };
   middleware.reserve=reserve;
+  middleware.diagrams=store.diagrams;
   middleware.close=()=>{
     if(timer) clearInterval(timer);
     for(const room of rooms.values()) for(const peer of room.people.values()) peer.end();

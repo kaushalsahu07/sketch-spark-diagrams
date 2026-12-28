@@ -7,7 +7,10 @@ import { createAI } from "../server/ai/ai.middleware.mjs";
 async function setup(t, request, env = {}) {
   const store=roomStore(":memory:");
   t.after(()=>store.close());
-  const handle = createAI(env, request,(resource,user,personal,total)=>store.reserve(resource,user,1,personal,total));
+  const handle = createAI(env, request,{
+    diagrams:store.diagrams,
+    reserve:(resource,user,personal,total)=>store.reserve(resource,user,1,personal,total)
+  });
   const server = createServer(handle);
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
@@ -70,7 +73,9 @@ test("flow edits send the flowchart and request structured output from Gemini",a
     return Response.json({candidates:[{content:{parts:[{text}]}}]});
   },{GEMINI_API_KEY:"test"});
   const response=await send({...input,context,prompt:"Add Done"});
-  assert.deepEqual(await response.json(),{text});
+  const preview=await response.json();
+  assert.equal(preview.text,text);
+  assert.equal(preview.quota.remaining,9);
   assert.ok(payload.contents[0].parts[0].text.includes(context));
   assert.match(payload.systemInstruction.parts[0].text,/flowchart/);
   assert.equal(payload.generationConfig.responseMimeType,"application/json");
@@ -150,6 +155,39 @@ test("one prompt accepts a new flowchart and rejects retired chat requests befor
   assert.equal(calls,0);
   assert.equal((await (await send({...input,prompt:"Draw a flowchart"})).json()).text,text);
   assert.equal(calls,1);
+});
+
+test("ten successful diagrams per account reset together after five hours",async t=>{
+  const start=Date.UTC(2026,0,1,23,30);
+  let now=start,calls=0;
+  t.mock.method(Date,"now",()=>now);
+  const send=await setup(t,async (_,options)=>{
+    calls++;
+    if(calls===1) return new Response(null,{status:502});
+    const text=JSON.parse(options.body).generationConfig.responseSchema.properties.labels
+      ? '{"labels":["Test"]}' : '{"code":"graph LR; A --> B"}';
+    return Response.json({candidates:[{content:{parts:[{text}]}}]});
+  },{GATEWAY_SECRET:"gateway",GEMINI_API_KEY:"test"});
+  const a={"x-sketch-gateway":"gateway","x-sketch-user":"a"};
+  assert.equal((await send(input,a)).status,502);
+  now+=60000;
+  const resetAt=now+5*3600000;
+  for(let i=1;i<=9;i++){
+    const result=await send(input,a);
+    assert.deepEqual((await result.json()).quota,{remaining:10-i,resetAt});
+  }
+  now+=3600000;
+  const race=await Promise.all([send(input,a),send(input,a)]);
+  assert.deepEqual(race.map(r=>r.status).sort(),[200,429]);
+  assert.equal(calls,11);
+  assert.equal((await send(input,{...a,"x-sketch-user":"b"})).status,200);
+  assert.equal((await send({mode:"labels",labels:["Test"]},a)).status,200);
+  now=resetAt-1;
+  const denied=await send(input,a);
+  assert.equal(denied.status,429);
+  assert.deepEqual((await denied.json()).quota,{remaining:0,resetAt});
+  now++;
+  assert.deepEqual((await (await send(input,a)).json()).quota,{remaining:9,resetAt:now+5*3600000});
 });
 
 test("authenticated quotas gate provider calls and reject instructions split across labels",async t=>{

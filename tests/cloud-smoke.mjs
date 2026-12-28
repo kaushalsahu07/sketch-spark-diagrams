@@ -126,8 +126,18 @@ try {
   await post(ai,401,"invalid","/api/ai");
   const result=await post(ai,200,host,"/api/ai");
   assert.match(JSON.parse(result.text).code,/Start/);
+  assert.equal(result.quota.remaining,9);
   await post(ai,429,host,"/api/ai");
   assert.equal(providerCalls,1);
+  await mf.dispose();
+  mf=start({GEMINI_API_KEY:"mock-key"});
+  for(let remaining=8;remaining>=0;remaining--){
+    const next=await post(ai,200,host,"/api/ai");
+    assert.deepEqual(next.quota,{remaining,resetAt:result.quota.resetAt});
+  }
+  const blocked=await post(ai,429,host,"/api/ai");
+  assert.equal(blocked.quota.remaining,0);
+  assert.equal(providerCalls,10);
   const saved=await post({action:"read",id,token:review},200,guest);
   assert.equal((await rooms())[0].role,"reviewer");
   assert.equal(saved.revision,1);

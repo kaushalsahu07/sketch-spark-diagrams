@@ -33,14 +33,14 @@ function validateResult({level="simple",labels},result) {
   return JSON.stringify({code:data.code});
 }
 
-export function createAI(env, request = fetch, reserve) {
+export function createAI(env, request, {reserve,diagrams}) {
   const usage = new Map();
   let minute, total = 0;
   return async (req, res, next) => {
     if (req.url !== '/api/ai') return next();
-    const send = (status, text) => {
+    const send = (status, text, quota) => {
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ text }));
+      res.end(JSON.stringify({ text, quota:quota && {remaining:quota.remaining,resetAt:quota.resetAt} }));
     };
     const host = req.headers.host || '';
     const origin = env.APP_ORIGIN || (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host) && 'http://' + host);
@@ -78,14 +78,23 @@ export function createAI(env, request = fetch, reserve) {
         || typeof input.context !== 'string' || input.context.length > 16000) throw Error();
     } catch { return send(400, 'Invalid AI request'); }
     if(suspicious(input.prompt)||suspicious(input.context)||suspicious(input.prompt+" "+input.context)) return send(422,'Request blocked.');
+    let slot;
     try {
-      if(env.GEMINI_API_KEY && reserve && !await reserve("ai",ip,limit(env.AI_PER_USER_DAY,100),limit(env.AI_PER_DAY,500)))
+      if(env.GEMINI_API_KEY && !input.labels){
+        slot=diagrams(ip,Date.now());
+        if(!slot.refund) return send(429,"Diagram limit reached.",slot);
+      }
+      if(env.GEMINI_API_KEY && !await reserve("ai",ip,limit(env.AI_PER_USER_DAY,100),limit(env.AI_PER_DAY,500)))
         return send(429,"Daily AI request limit reached.");
       const [status,text]=await generate(env,input,request);
       if(status!==200) return send(status,text);
-      try { send(200,validateResult(input,text)); }
-      catch { send(422,'Response blocked.'); }
+      let result;
+      try { result=validateResult(input,text); }
+      catch { return send(422,'Response blocked.'); }
+      send(200,result,slot);
+      slot=undefined;
     }
     catch { send(502, 'AI service unavailable.'); }
+    finally { slot?.refund?.(); }
   };
 }

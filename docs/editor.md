@@ -68,6 +68,8 @@ Choose Share and Start room to upload a working copy of up to 1 MB. The **Shared
 
 ## Optional AI setup
 
+Each account gets 10 successful AI diagram previews per five-hour window. The first generation starts the window. Edits and refinements count. Failed requests, label simplification, auto-layout and placing a preview on the canvas do not use a preview. Separate server request limits still apply.
+
 In Ask AI, choose Simplify labels to review shorter wording for the selection, board or flowchart preview. Familiar phrases such as Application Programming Interface (API) and User Interface (UI) are handled locally. Unfamiliar labels are deduplicated and sent together to Gemini, up to 100 per request. Suggestions are reused in memory until reload. Uncheck any unwanted replacements before applying. Local suggestions work without a key.
 
 Copy .env.example to .env if you have no .env file. Configure GEMINI_API_KEY and restart the server. GEMINI_MODEL optionally overrides the model name. The editor works without AI.

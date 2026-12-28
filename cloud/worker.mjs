@@ -1,6 +1,7 @@
 import {DurableObject} from "cloudflare:workers";
 import {roomHandler} from "../server/rooms/room-handler.mjs";
 import {createAI} from "../server/ai/ai.middleware.mjs";
+import {diagramQuota} from "../server/ai/diagram-quota.mjs";
 import {cloudStore} from "./store.mjs";
 import {handle} from "./http.mjs";
 import {authenticate} from "./auth.mjs";
@@ -69,7 +70,10 @@ export class Room extends DurableObject {
     super(ctx,env);
     const config={...env,GATEWAY_SECRET:undefined};
     this.rooms=roomHandler(config,cloudStore(env.DB),Date.now,{heartbeat:false});
-    this.ai=createAI(config,fetch,this.rooms.reserve);
+    this.ai=createAI(config,fetch,{
+      reserve:this.rooms.reserve,
+      diagrams:diagramQuota((sql,...args)=>ctx.storage.sql.exec(sql,...args).toArray()[0])
+    });
   }
   async fetch(request){
     const path=new URL(request.url).pathname;

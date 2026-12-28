@@ -5,7 +5,7 @@ import { createRooms } from './rooms/rooms.middleware.mjs';
 
 try { process.loadEnvFile(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 const rooms = createRooms(process.env);
-const ai = createAI(process.env,fetch,rooms.reserve);
+const ai = createAI(process.env,fetch,rooms);
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', svg: 'image/svg+xml', ico: 'image/x-icon', txt: 'text/plain' };
 createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');

@@ -47,13 +47,13 @@ export default defineConfig(({ mode }) => ({
       const rooms=createRooms(loadEnv(mode, process.cwd(), ""));
       server.middlewares.use(rooms);
       server.httpServer?.once("close",rooms.close);
-      server.middlewares.use(createAI(loadEnv(mode, process.cwd(), ""),fetch,rooms.reserve));
+      server.middlewares.use(createAI(loadEnv(mode, process.cwd(), ""),fetch,rooms));
     },
     configurePreviewServer(server) {
       const rooms=createRooms(loadEnv(mode, process.cwd(), ""));
       server.middlewares.use(rooms);
       server.httpServer?.once("close",rooms.close);
-      server.middlewares.use(createAI(loadEnv(mode, process.cwd(), ""),fetch,rooms.reserve));
+      server.middlewares.use(createAI(loadEnv(mode, process.cwd(), ""),fetch,rooms));
     },
   }],
   resolve: {

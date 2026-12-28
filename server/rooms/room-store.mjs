@@ -1,4 +1,5 @@
 import {DatabaseSync} from "node:sqlite";
+import {diagramQuota} from "../ai/diagram-quota.mjs";
 import {mkdirSync} from "node:fs";
 import {homedir} from "node:os";
 import {join,resolve} from "node:path";
@@ -41,6 +42,7 @@ export function roomStore(directory){
   const invitation=db.prepare("SELECT role FROM invitations WHERE room=? AND token=?");
   const byId=db.prepare("SELECT * FROM rooms WHERE id=?");
   return {
+    diagrams:diagramQuota((sql,...args)=>db.prepare(sql).get(...args)),
     reserve(resource,principal,day,personal,total){
       db.exec("BEGIN IMMEDIATE");
       try {
