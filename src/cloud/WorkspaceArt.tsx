@@ -4,10 +4,10 @@ export function WorkspaceArt(){
     <svg viewBox="0 0 520 420" fill="none">
       <defs>
         <marker id="tip" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto">
-          <path d="M1 1 7 4 1 7" stroke="#52428a" strokeWidth="1.6" strokeLinecap="round"/>
+          <path d="M1 1 7 4 1 7" stroke="var(--brand)" strokeWidth="1.6" strokeLinecap="round"/>
         </marker>
       </defs>
-      <g stroke="#52428a" strokeWidth="2.6" markerEnd="url(#tip)">
+      <g stroke="var(--brand)" strokeWidth="2.6" markerEnd="url(#tip)">
         <path d="M164 114v45q0 17 17 17h52"/>
         <path d="M313 231v67q0 15-15 15h-94"/>
         <path d="M389 176h53q16 0 16-16v-60q0-18-18-18H248"/>
@@ -21,7 +21,7 @@ export function WorkspaceArt(){
       </g>
       <g fontSize="21" fontWeight="600" textAnchor="middle" fill="#302951">
         <text x="164" y="89">Idea</text><text x="313" y="183">Ready?</text><text x="127" y="320" fill="white">Launch</text>
-        <g fontSize="15" fontWeight="500"><text x="437" y="129">No</text><text x="338" y="275">Yes</text></g>
+        <g fontSize="15" fontWeight="500" fill="var(--ink)"><text x="437" y="129">No</text><text x="338" y="275">Yes</text></g>
       </g>
       <g stroke="#8057eb" strokeWidth="3" strokeLinecap="round"><path d="m72 42-9-15m-2 30-18-7m49-17 1-16"/></g>
       {[[173,327,"You","#6241d4"],[340,119,"Maya","#197763"]].map(([x,y,text,color])=>

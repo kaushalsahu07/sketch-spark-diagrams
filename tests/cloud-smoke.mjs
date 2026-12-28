@@ -15,8 +15,9 @@ const sign=(user,role="authenticated")=>new SignJWT({role})
 const host=await sign("host"),guest=await sign("guest");
 const data=await mkdtemp(join(tmpdir(),"sketch-cloud-"));
 let providerCalls=0;
-const start=(ai={})=>new Miniflare(convertV4MiniflareOptions({
-  modules:true,scriptPath:"cloud/.wrangler/build/worker.js",compatibilityDate:"2025-11-01",
+const bundle=await readFile("cloud/.wrangler/build/worker.js","utf8");
+const start=(ai={},now)=>new Miniflare(convertV4MiniflareOptions({
+  modules:true,script:now===undefined?bundle:`Date.now=()=>${now};\n${bundle}`,compatibilityDate:"2025-11-01",
   compatibilityFlags:["nodejs_compat"],durableObjects:{ROOMS:{className:"Room",useSQLite:true}},
   d1Databases:["DB"],resourcePersistencePath:data,bindings:{APP_ORIGIN:origin,SUPABASE_URL:project,ROOMS_PER_USER_DAY:"1",...ai},
   outboundService:request=>{
@@ -147,6 +148,43 @@ try {
   assert.deepEqual(await rooms(),[]);
   assert.deepEqual(await rooms(host),[]);
   await post({action:"read",id,token:edit},404);
+  // Reopen the same persistent Worker storage at each simulated instant.
+  // Use separate signed identities and preserve the real auth and quota paths.
+  const hour=3600000;
+  const base=Date.now()-8*hour;
+  const accounts=await Promise.all([0,1,2].map(async i=>({
+    token:await sign("editor-"+i),first:base+i*hour
+  })));
+  async function at(time){
+    await mf.dispose();
+    mf=start({GEMINI_API_KEY:"mock-key"},time);
+  }
+  async function check(account,remaining,resetAt){
+    const response=await post(ai,remaining<0?429:200,account.token,"/api/ai");
+    assert.deepEqual(response.quota,{remaining:Math.max(0,remaining),resetAt});
+  }
+  const before=providerCalls;
+  for(const account of accounts){
+    await at(account.first);
+    await check(account,9,account.first+5*hour);
+  }
+  await at(base+3*hour);
+  for(let left=8;left>=-1;left--){
+    await Promise.all(accounts.map(a=>check(a,left,a.first+5*hour)));
+  }
+  assert.equal(providerCalls-before,30);
+  for(const [i,account] of accounts.entries()){
+    const reset=account.first+5*hour;
+    await at(reset-1);
+    await check(account,-1,reset);
+    await at(reset);
+    for(let left=9;left>=0;left--) await check(account,left,reset+5*hour);
+    await at(reset+60000);
+    await check(account,-1,reset+5*hour);
+    for(const later of accounts.slice(i+1)) await check(later,-1,later.first+5*hour);
+  }
+  assert.equal(providerCalls-before,60);
+  console.log("Three accounts each received 10 previews twice, with independent five-hour resets.");
   console.log("Cloud auth, AI generation, quotas, room access, live edits, D1 restart and deletion passed.");
 } finally {
   await mf.dispose();

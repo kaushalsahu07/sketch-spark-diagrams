@@ -3,8 +3,8 @@
   display:grid;
   grid-template-columns:1fr 1fr;
   padding:20px;
-  background:#fff;
-  color:#21213a;
+  background:var(--paper);
+  color:var(--ink);
 }
 .auth-content {
   width:min(100%,640px);
@@ -28,7 +28,7 @@
   gap:12px;
 }
 .cloud-login h1,.auth-art h2 {font-size:clamp(29px,2.6vw,38px);line-height:1.18;font-weight:720;letter-spacing:-.045em}
-.cloud-login p,.auth-switch {font-size:15px;color:#62627a;line-height:1.6;overflow-wrap:anywhere}
+.cloud-login p,.auth-switch {font-size:15px;color:var(--muted-ink);line-height:1.6;overflow-wrap:anywhere}
 .cloud-login fieldset {display:grid;gap:18px;margin:15px 0 6px;min-width:0}
 .cloud-login label,.auth-field,.account-panel label {display:grid;gap:7px;font-weight:600;font-size:14px}
 .cloud-login input,.account-panel label input {
@@ -37,29 +37,30 @@
   padding:12px 14px;
   font-size:16px;
   font-weight:400;
-  border:1px solid #c6c6d7;
+  border:1px solid var(--edge-field);
   border-radius:10px;
-  background:transparent;
+  background:var(--canvas);
+  color:var(--ink);
 }
-.cloud-login input:focus {outline:3px solid #ede8ff;border-color:#7150ec}
-.cloud-login input::placeholder {color:#83839a;font-size:15px}
+.cloud-login input:focus {outline:3px solid var(--brand-border-soft);border-color:var(--focus-ring)}
+.cloud-login input::placeholder {color:var(--muted-ink);font-size:15px}
 .auth-password {position:relative}
 .auth-password input {padding-right:48px}
-.auth-password button {position:absolute;inset:3px 3px 3px auto;width:42px;display:grid;place-items:center;color:#62627a}
+.auth-password button {position:absolute;inset:3px 3px 3px auto;width:42px;display:grid;place-items:center;color:var(--muted-ink)}
 .auth-password svg {width:19px}
 .auth-primary,.auth-link,.auth-switch {justify-content:center;font-size:14px}
-.auth-primary {background:#6342dc;border-radius:10px;height:48px;font-weight:650;color:white;font-size:16px;box-shadow:0 3px 6px #452e9a20}
-.auth-primary:hover {background:#5130c8}
+.auth-primary {background:var(--brand-btn);border-radius:10px;height:48px;font-weight:650;color:var(--brand-ink);font-size:16px;box-shadow:0 3px 6px #452e9a20}
+.auth-primary:hover {background:var(--brand-btn-hover)}
 .cloud-login button:disabled {opacity:.6;cursor:wait}
-.auth-link {color:#603ad5;font-weight:600;padding-block:5px}
+.auth-link {color:var(--brand);font-weight:600;padding-block:5px}
 .auth-link:hover {text-decoration:underline}
 .auth-link.forgot {justify-self:end;margin-top:-13px}
 .auth-switch {text-align:center}
 .auth-switch button {display:inline}
 .cloud-login [role=alert],.account-panel [role=alert] {color:var(--danger-ink)}
 .auth-art {
-  background:radial-gradient(#cec6f4 1px,transparent 1.2px) center / 21px 21px,#f0edff;
-  border:1px solid #e6e0fb;
+  background:radial-gradient(var(--brand-border-soft) 1px,transparent 1.2px) center / 21px 21px,var(--brand-tint);
+  border:1px solid var(--brand-border-soft);
   border-radius:25px;
   display:flex;
   flex-direction:column;
@@ -69,8 +70,8 @@
   padding:28px;
 }
 .auth-art svg {width:min(100%,560px);max-height:55vh}
-.auth-art h2 {font-size:clamp(25px,2.4vw,35px);color:#302951}
-.auth-art p {max-width:365px;margin-top:12px;color:#534a77;font-size:16px}
+.auth-art h2 {font-size:clamp(25px,2.4vw,35px)}
+.auth-art p {max-width:365px;margin-top:12px;font-size:16px}
 .account-btn {gap:8px;font-weight:600;border-radius:24px;padding:3px 7px}
 .account-btn:hover {background:var(--brand-tint)}
 .account-btn span:last-child {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:105px}
