@@ -1,81 +1,120 @@
 # SketchSpark
 
-SketchSpark is a browser-based diagram editor built with React, TypeScript and Fabric.js. Start with a blank canvas or one of 12 editable templates, connect shapes, and export your work as JSON, SVG, PNG, PDF or Mermaid. You can invite collaborators to a shared copy or use Gemini to draft a diagram.
+SketchSpark is an open-source diagram editor and whiteboard that runs in your browser. Draw a flowchart, turn Mermaid code into editable shapes, or map a system with your team. You can start drawing without an account or an AI key.
 
-[Editor guide](docs/editor.md) | [Node hosting](docs/node.md) | [Cloud deployment](cloud/README.md) | [License](LICENSE)
+**[Open SketchSpark](https://sketch-spark-diagrams.vercel.app/)** · [Editor guide](docs/editor.md) · [Run locally](#run-locally) · [Self-host with Node.js](docs/node.md) · [Deploy to the cloud](cloud/README.md)
+
+[![SketchSpark whiteboard with an approval flowchart, a mind map and a Kanban board](public/opengraph.png)](https://sketch-spark-diagrams.vercel.app/)
+
+## Create your first diagram
+
+Choose **Approval flow** on the dashboard to edit a working example. Double-click a label to rename a step, then drag an arrow endpoint to reconnect it. Press **?** for shortcuts or **Ctrl/Cmd + K** to find a command.
+
+Already have a diagram in Markdown? Open **New board → Export → Import Mermaid**, paste the following code, and preview it before importing.
+
+```text
+flowchart LR
+  A[Commit] --> B{Tests pass?}
+  B -->|Yes| C[Deploy]
+  B -->|No| D[Fix issues]
+  D --> A
+```
+
+SketchSpark supports a [subset of Mermaid flowcharts](docs/editor.md#export-and-import). Use **JSON** to preserve the exact layout, styles and connections for later editing. Choose **SVG** for scalable graphics, **PNG** for slides or **PDF** for an A4 printout.
+
+## What you can do
+
+- **Start from a template.** Choose from 12 built-in designs, including mind maps, org charts, Kanban boards and web architecture diagrams. Save your own templates for reuse.
+- **Edit on the canvas.** Connect shapes with automatically routed arrows, adjust bends, align objects and organize layers. Restore earlier versions from local history.
+- **Collaborate in a room.** Create a shared copy of a board and invite editors or reviewers. Keep the owner link private.
+- **Draft with AI.** When Gemini is configured, use **Ask AI** to generate a diagram, revise a selection or simplify labels. Review the preview before applying changes.
 
 ## Run locally
 
-Use Node.js 22.18 or newer and npm. Node.js 24 is recommended for the cloud tools. Run these commands from the repository root.
+Install **Node.js 22.18 or newer** and npm. Use Node.js 24 for the cloud tools.
 
 ```sh
+git clone https://github.com/kaushalsahu07/sketch-spark-diagrams.git
+cd sketch-spark-diagrams
 npm ci
 npm run dev
 ```
 
-Open the address printed by Vite, normally [127.0.0.1:8080](http://127.0.0.1:8080). Choose **New board**, then **Flowchart** to insert a starter diagram. Press **?** for shortcuts or **Ctrl/Cmd + K** to find a command.
+Open the URL printed by Vite, usually [http://127.0.0.1:8080](http://127.0.0.1:8080). Drawing, templates, exports and local rooms work with no environment file.
 
-Local drawing, templates, exports and rooms work without an account or API key. Keep the same browser profile, protocol, hostname and port to see saved boards. Export editable JSON before clearing browser data or moving to a different device.
+To serve the production build locally, stop the development server and run these commands from the repository root.
 
-## Choose where to store your work
+```sh
+npm run build
+npm start
+```
 
-| Mode | Personal boards | Shared rooms |
+## Where your work is saved
+
+| Workspace | Personal boards | Shared rooms |
 | --- | --- | --- |
-| Local development or [Node hosting](docs/node.md) | IndexedDB in the current browser | Node API and SQLite in `~/.sketchspark/rooms.sqlite` by default |
-| [Cloud deployment](cloud/README.md) | Supabase sign-in and D1 sync with local copies | Cloudflare Worker, Durable Objects and D1 |
+| Local development or Node.js hosting | IndexedDB in the current browser | Node.js API and SQLite |
+| Hosted app as a guest | IndexedDB in the current browser | Sign in to create or join a room |
+| Hosted app while signed in | Cloudflare D1 with local copies | Cloudflare Worker, Durable Objects and D1 |
 
-Version history and personal templates stay in the browser in both modes. Starting a room creates a separate copy. Share the reviewer or editor invitation and keep the owner link private. Loopback URLs only work on the same computer.
+**Keep a backup of local work.** Browser storage is specific to your browser profile, protocol, hostname and port. For example, `localhost` and `127.0.0.1` have separate boards. Export JSON before clearing site data or moving devices.
 
-## Optional configuration
+To copy guest drawings into your account, sign in and choose **My boards → Review offline boards**. Select the boards you want and wait for **Saved to cloud**. The original guest boards remain separate. Version history and personal templates stay in the browser.
 
-Copy [.env.example](.env.example) to `.env` only if you need local settings and the file does not already exist. Restart the server after changes.
+## Configuration and deployment
 
-- Set `GEMINI_API_KEY` on the server to enable diagram generation. The [editor guide](docs/editor.md#optional-ai-setup) explains what gets sent to Gemini.
-- Set `ROOM_DATA_DIR` to a private persistent directory for Node room storage. See [Node hosting](docs/node.md) for proxy authentication, quotas and backups.
-- Leave all three `SKETCH_PUBLIC_*` settings unset for local mode. For cloud mode configure all three together. These values are visible to browsers.
+For optional local settings, copy [`.env.example`](.env.example) to `.env` if you don’t already have one. Restart the server after changes.
 
-## Search and AI discovery
-
-The production build generates canonical links, structured data, a static privacy page, `sitemap.xml`, `robots.txt` and `llms.txt`. It uses `https://sketch-spark-diagrams.vercel.app` by default. When changing domains, set `SKETCH_PUBLIC_SITE_ORIGIN` to the new HTTPS origin without a trailing slash and rebuild. Keep the examples in `guide.html` and the summary in `server/discovery.ts` in sync with editor features.
-
-## Repository layout
-
-| Path | Responsibility |
+| Setting | Purpose |
 | --- | --- |
-| `src/features/` | Dashboard, editor, assistant, import/export and live rooms |
-| `src/pages/`, `src/components/`, `src/contexts/` | Routes, reusable UI and theme |
-| `src/storage/`, `src/cloud/` | IndexedDB, synchronization, sign-in and API client |
-| `src/shared/` | Validation, diagram conversion and collaboration logic shared with the server |
-| `server/` | Node entry point, access controls, AI and SQLite room APIs |
-| `cloud/` | Worker, Durable Object, Wrangler template and D1 migrations |
-| `public/`, `index.html` | Static assets and browser entry point |
-| `tests/`, `docs/` | Automated checks, benchmark and guides |
+| `GEMINI_API_KEY` | Enables AI diagram generation on the server. See [what gets sent to Gemini](docs/editor.md#optional-ai-setup). |
+| `ROOM_DATA_DIR` | Sets the persistent directory for Node.js room storage. The default database is `~/.sketchspark/rooms.sqlite`. |
+| `SKETCH_PUBLIC_API_ORIGIN`, `SKETCH_PUBLIC_SUPABASE_URL`, `SKETCH_PUBLIC_SUPABASE_KEY` | Set all three together for cloud mode. Leave all three unset for local mode. Use a Supabase publishable key. |
+| `SKETCH_PUBLIC_SITE_ORIGIN` | Sets the public HTTPS origin for canonical links and the sitemap. Omit the trailing slash. This setting works independently of cloud mode. |
 
-## Verify a change
+**All `SKETCH_PUBLIC_*` values are visible in the browser.** Keep server secrets, private environment files, production Wrangler configuration, room links and database backups out of Git.
+
+### Hosting options
+
+- **[Node.js](docs/node.md)** serves the Vite build and local APIs together. Follow the hosting guide to configure an HTTPS reverse proxy, access controls, quotas and SQLite backups.
+- **[Cloud](cloud/README.md)** uses Vercel for the frontend, Supabase Auth for accounts and Cloudflare for the API and storage. Apply the Supabase signup consent migration separately from the D1 migrations. Configure the public settings before running `npm run build:cloud`.
+
+### Search and AI discovery
+
+The production build generates page metadata, structured data, `sitemap.xml`, `robots.txt` and `llms.txt`. Public links default to `https://sketch-spark-diagrams.vercel.app`. Set `SKETCH_PUBLIC_SITE_ORIGIN` and rebuild when deploying to another domain.
+
+The [diagram guide](guide.html), [privacy policy](src/pages/Privacy.tsx) and [terms](src/pages/Terms.tsx) are available as static HTML. Update [discovery metadata](server/discovery.ts) and the [social preview image](public/opengraph.png) when product details change.
+
+## Development
+
+The frontend uses React, TypeScript, Fabric.js and Vite. The local server and cloud backend share diagram validation and collaboration logic.
+
+| Path | Contents |
+| --- | --- |
+| [`src/features/`](src/features/) | Dashboard, editor, AI assistant, import, export and live rooms |
+| [`src/storage/`](src/storage/) and [`src/cloud/`](src/cloud/) | Browser storage, sign-in and synchronization |
+| [`src/shared/`](src/shared/) | Diagram conversion, validation, collaboration and policy versions |
+| [`server/`](server/) | Node.js server, AI requests, room storage and build metadata |
+| [`cloud/`](cloud/) and [`supabase/migrations/`](supabase/migrations/) | Worker, Durable Objects, D1 migrations and signup consent migration |
+| [`tests/`](tests/) | Automated tests and the editor history benchmark |
+
+### Verify a change
 
 ```sh
 npm run lint
 npm run typecheck
 npm test
 npm run build
-npm run test:cloud
-npm audit
 ```
 
-The tests use local HTTP services and mocked provider responses. The cloud check bundles the Worker and runs a disposable local database without publishing. The audit contacts the npm registry.
+For cloud changes, run `npm run test:cloud`. It bundles the Worker and runs a local smoke test with disposable D1 storage. It does not publish a deployment.
 
-Run `npm start` after building to serve the local production bundle with Node. For a cloud frontend, use `npm run build:cloud` with the [required public settings](cloud/README.md#3-vercel). For performance testing, run `node --import tsx tests/history-benchmark.mjs` to measure edit processing for 100, 500 and 1,500 rectangles, excluding network, storage and browser paint.
+For editor performance changes, run `node --import tsx tests/history-benchmark.mjs` to measure edit processing with 100, 500 and 1,500 rectangles. The benchmark excludes network, storage and browser rendering.
 
-## What belongs on GitHub
+### Contributing
 
-- **Commit** source, assets, tests, docs, migrations, the license, `.gitignore`, `.env.example`, `package.json`, `package-lock.json`, build configuration, `vercel.json` and the placeholder `cloud/wrangler.jsonc`. Use npm to keep a single lockfile.
-- **Keep private** real environment files, API keys, certificates, invitation URLs, database files and backups, `cloud/.dev.vars` and `cloud/wrangler.production.jsonc`.
-- **Leave generated files out** including `node_modules/`, `dist/`, `.wrangler/`, `.vercel/`, coverage, browser reports and logs.
+Open a pull request with a summary of the change and the checks you ran. For layout changes, include desktop and mobile screenshots using sample boards. Review `git diff --cached` for private data before committing.
 
-Before pushing, review `git status --short` and `git diff --cached`. Ignore rules only apply to untracked files. If a credential has already been published, revoke it and replace it.
+## License
 
-## Contributing
-
-Create a branch, run the checks above and open a pull request with a summary and test results. Include desktop and mobile screenshots for layout changes, using sample boards without private links.
-
-Released under the [MIT License](LICENSE). Maintained by [Kaushal Sahu](https://github.com/kaushalsahu07).
+[MIT](LICENSE) · Maintained by [Kaushal Sahu](https://github.com/kaushalsahu07).
