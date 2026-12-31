@@ -27,7 +27,7 @@ const pages = {
 };
 
 export function discovery(Privacy: ComponentType, Terms: ComponentType): Plugin {
-  let origin = "https://sketch-spark-diagrams.vercel.app";
+  let origin = "https://sketchspark.vercel.app";
   function metadata(path: keyof typeof pages) {
     const { title, description, type } = pages[path];
     const url = origin + path;

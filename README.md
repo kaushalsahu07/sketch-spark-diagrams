@@ -2,9 +2,9 @@
 
 SketchSpark is an open-source diagram editor and whiteboard that runs in your browser. Draw a flowchart, turn Mermaid code into editable shapes, or map a system with your team. You can start drawing without an account or an AI key.
 
-**[Open SketchSpark](https://sketch-spark-diagrams.vercel.app/)** · [Editor guide](docs/editor.md) · [Run locally](#run-locally) · [Self-host with Node.js](docs/node.md) · [Deploy to the cloud](cloud/README.md)
+**[Open SketchSpark](https://sketchspark.vercel.app/)** · [Editor guide](docs/editor.md) · [Run locally](#run-locally) · [Self-host with Node.js](docs/node.md) · [Deploy to the cloud](cloud/README.md)
 
-[![SketchSpark whiteboard with an approval flowchart, a mind map and a Kanban board](public/opengraph.png)](https://sketch-spark-diagrams.vercel.app/)
+[![SketchSpark whiteboard with an approval flowchart, a mind map and a Kanban board](public/opengraph.png)](https://sketchspark.vercel.app/)
 
 ## Create your first diagram
 
@@ -81,7 +81,7 @@ For optional local settings, copy [`.env.example`](.env.example) to `.env` if yo
 
 ### Search and AI discovery
 
-The production build generates page metadata, structured data, `sitemap.xml`, `robots.txt` and `llms.txt`. Public links default to `https://sketch-spark-diagrams.vercel.app`. Set `SKETCH_PUBLIC_SITE_ORIGIN` and rebuild when deploying to another domain.
+The production build generates page metadata, structured data, `sitemap.xml`, `robots.txt` and `llms.txt`. Public links default to `https://sketchspark.vercel.app`. Set `SKETCH_PUBLIC_SITE_ORIGIN` and rebuild when deploying to another domain.
 
 The [diagram guide](guide.html), [privacy policy](src/pages/Privacy.tsx) and [terms](src/pages/Terms.tsx) are available as static HTML. Update [discovery metadata](server/discovery.ts) and the [social preview image](public/opengraph.png) when product details change.
 
