@@ -30,6 +30,7 @@
     "@radix-ui/react-dialog": "^1.1.2",
     "@radix-ui/react-dropdown-menu": "^2.1.1",
     "@supabase/supabase-js": "^2.121.0",
+    "@vercel/analytics": "^2.0.1",
     "clsx": "^2.1.1",
     "fabric": "^7.0.0",
     "idb": "^8.0.4",
